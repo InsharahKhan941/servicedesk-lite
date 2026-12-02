@@ -1,0 +1,37 @@
+{% extends "console.html" %}
+{% from "_macros.html" import role_pill %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="page-bar"><h1>My profile</h1></div>
+<div class="widgets">
+  <section class="widget">
+    <div class="widget-head">Account (from Active Directory)</div>
+    <div class="widget-body">
+      <dl class="kv">
+        <dt>Name</dt><dd>{{ me.display_name }}</dd>
+        <dt>User name</dt><dd>{{ me.username }}</dd>
+        <dt>UPN</dt><dd>{{ me.upn or '—' }}</dd>
+        <dt>Email</dt><dd>{{ me.email or '—' }}</dd>
+        <dt>Department</dt><dd>{{ me.department or '—' }}</dd>
+        <dt>Application roles</dt><dd>{% for r in user.roles|sort %}{{ role_pill(r) }} {% endfor %}</dd>
+        <dt>Directory identity</dt><dd class="mono">{{ me.ad_object_guid }}{% if me.source == 'dev' %} <span class="pill pill-denied">development user</span>{% endif %}</dd>
+        <dt>Last sign-in</dt><dd>{{ me.last_login_at|localtime }} <span class="muted">({{ display_tz }})</span></dd>
+        <dt>Last checked with AD</dt><dd>{{ me.last_synced_at|localtime or '—' }}</dd>
+      </dl>
+      <p class="small muted mt-3 mb-0">Your details and roles come from the company directory. Ask IT to change them there.</p>
+    </div>
+  </section>
+  <section class="widget">
+    <div class="widget-head">Account history</div>
+    <table class="list-table">
+      <thead><tr><th>When</th><th>Change</th><th>Source</th></tr></thead>
+      <tbody>
+      {% for h in history %}
+        <tr><td class="nowrap muted">{{ h.created_at|localtime }}</td>
+            <td><b>{{ h.field }}</b>: {{ h.old_value or '—' }} → {{ h.new_value or '—' }}</td><td>{{ h.source }}</td></tr>
+      {% else %}<tr class="empty-row"><td colspan="3">No changes recorded.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

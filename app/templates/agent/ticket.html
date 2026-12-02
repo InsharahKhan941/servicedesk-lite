@@ -1,0 +1,98 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_ticket.html" import process_flow, resolution_box, activity_stream, attachments_list with context %}
+{% block title %}{{ ticket.number }}{% endblock %}
+{% block content %}
+{% set closed = ticket.status == 'closed' %}
+{% set is_request = ticket.type == 'request' %}
+{% set sel_group = form.group_id or (ticket.assignment_group_id|string if ticket.assignment_group_id else '') %}
+{% set sel_assignee = form.assignee_id or (ticket.assigned_to_id|string if ticket.assigned_to_id else '') %}
+{# ---- D. Update: assignment, state and resolution only ------------------------------------------------ #}
+<form method="post" action="/agent/tickets/{{ ticket.number }}" class="record" id="updateForm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="version" value="{{ ticket.version }}">
+  <div class="form-header">
+    <a class="hdr-btn" href="/agent/queue/team" title="Back to my team queue">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">{{ 'Service request' if is_request else 'Incident' }}</span>
+      <span class="record-number">{{ ticket.number }}</span></div>
+    <a class="hdr-btn clip-count" href="#attachments" title="Attachments">{{ icon('clip', 16) }}<span>{{ attachments|length }}</span></a>
+    <div class="form-actions">
+      {% if ticket.assigned_to_id != user.id and not closed %}<button class="btn" name="action" value="assign_me">Assign to me</button>{% endif %}
+      <button class="btn btn-primary" name="action" value="update">Update</button>
+    </div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  {{ process_flow(ticket) }}
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field"><label>Number</label><input value="{{ ticket.number }}" readonly></div>
+        <div class="field"><label>Requested by</label><input value="{{ ticket.requester.display_name }}{{ ' · ' ~ ticket.requester.department if ticket.requester.department }}" readonly></div>
+        <div class="field"><label>Created by</label><input value="{{ ticket.created_by.display_name }} · {{ channels.get(ticket.contact_channel, ticket.contact_channel) }}" readonly></div>
+        <div class="field"><label>{{ 'Request type' if ticket.category.kind == 'request' else 'Category' }}</label><input value="{{ ticket.category.name }}" readonly></div>
+        <div class="field"><label>Priority</label><input value="{{ PRIORITY_LABELS[ticket.priority] }}" readonly title="Chosen by the requester; read-only for IT"></div>
+        {% if ticket.impact or ticket.urgency %}<div class="field"><label>Legacy impact / urgency</label><input value="{{ LEVEL_LABELS.get(ticket.impact, '—') }} / {{ LEVEL_LABELS.get(ticket.urgency, '—') }}" readonly></div>{% endif %}
+        {% if is_request %}<div class="field"><label>Required by</label><input value="{{ ticket.required_by.strftime('%Y-%m-%d') if ticket.required_by else '—' }}" readonly></div>{% endif %}
+        <div class="field"><label>Opened</label><input value="{{ ticket.created_at|localtime }}" readonly></div>
+      </div>
+      <div class="fcol">
+        <div class="field"><label for="f-group">Assignment group</label>
+          <select id="f-group" name="group_id" data-group-select {{ 'disabled' if closed }}>
+            <option value="none" {{ 'selected' if not sel_group }}>-- None --</option>
+            {% for g in teams %}<option value="{{ g.id }}" {{ 'selected' if sel_group == g.id|string }}>{{ g.name }}{{ ' (my team)' if g.id in my_teams }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label for="f-assignee">Assigned to</label>
+          <select id="f-assignee" name="assignee_id" data-assignee-select {{ 'disabled' if closed }}>
+            <option value="none" data-team="*">-- None --</option>
+            {% for g in teams %}{% for e in engineers.get(g.id, []) %}
+              <option value="{{ e.id }}" data-team="{{ g.id }}" {{ 'selected' if sel_assignee == e.id|string and sel_group == g.id|string }}>{{ e.display_name }}{{ ' (me)' if e.id == user.id }}</option>
+            {% endfor %}{% endfor %}
+          </select></div>
+        <div class="field"><label for="f-state">State</label>
+          <select id="f-state" name="status" data-state-select>
+            <option value="{{ ticket.status }}" selected>{{ STATUS_LABELS[ticket.status] }}</option>
+            {% for tr in transitions %}<option value="{{ tr.target }}" {{ 'selected' if form.status == tr.target }}
+              data-requires="{{ tr.requires|join(',') }}">→ {{ STATUS_LABELS[tr.target] }}</option>{% endfor %}
+          </select></div>
+        <div class="field" data-reason-field {{ 'hidden' if not form.state_reason }}><label for="f-reason">State change reason</label>
+          <input id="f-reason" name="state_reason" value="{{ form.state_reason or '' }}" maxlength="1000" placeholder="Why is it on hold / being reopened? (recorded in the history)"></div>
+        <div class="field"><label>Respond by (SLA)</label><input value="{{ ticket.response_due_at|localtime('%Y-%m-%d %H:%M') if ticket.response_due_at else '—' }}{{ (' · responded ' ~ ticket.first_response_at|localtime('%Y-%m-%d %H:%M')) if ticket.first_response_at else ' · no engineer reply yet' }}" readonly></div>
+        <div class="field"><label>Resolve by (SLA)</label><input value="{{ ticket.resolution_due_at|localtime('%Y-%m-%d %H:%M') if ticket.resolution_due_at else '—' }}" readonly
+             class="{{ 'sla-breached' if ticket.resolution_due_at and not ticket.resolved_at and ticket.resolution_due_at < now_utc }}"></div>
+        <div class="field"><label>Updated</label><input value="{{ ticket.updated_at|localtime }}" readonly></div>
+      </div>
+    </div>
+    <div class="field wide"><label>{{ 'Requested item or service' if is_request else 'Short description' }}</label><input value="{{ ticket.title }}" readonly></div>
+    <div class="field wide"><label>{{ 'Business justification' if is_request else 'Description' }}</label><div class="readonly-area">{{ ticket.description }}</div></div>
+
+    <div class="resolution-fields" data-resolution-fields {{ 'hidden' if not (ticket.status == 'resolved' or form.status == 'resolved') }}>
+      <div class="section-title">Resolution information</div>
+      <div class="field wide mandatory"><label for="f-rcode">Resolution code</label>
+        <select id="f-rcode" name="resolution_code"><option value="">-- None --</option>
+          {% for c in resolution_codes %}<option {{ 'selected' if (form.resolution_code or ticket.resolution_code) == c }}>{{ c }}</option>{% endfor %}
+        </select></div>
+      <div class="field wide mandatory"><label for="f-rnotes">Resolution notes</label>
+        <textarea id="f-rnotes" name="resolution_notes" rows="3" placeholder="What was done to fix it (visible to the requester)">{{ form.resolution_notes or ticket.resolution_notes or '' }}</textarea></div>
+    </div>
+    {% if ticket.status == 'closed' and ticket.resolution_code %}<div class="field wide"><label>Resolution</label><div>{{ resolution_box(ticket) }}</div></div>{% endif %}
+    <p class="small muted update-note">{{ icon('info', 14) }} <b>Update</b> saves only the assignment, state and resolution above. Messages are posted separately below.</p>
+  </div>
+</form>
+
+{# ---- E. Communication: message only ---------------------------------------------------------------------- #}
+<section class="record comm-panel" id="activity">
+  <div class="comm-head"><h2>Communication</h2><span class="small muted">Posting never changes the ticket's assignment or state.</span></div>
+  <form method="post" action="/agent/tickets/{{ ticket.number }}/post" class="comm-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% set vis = 'internal' if closed else (draft_visibility or 'public') %}
+    <div class="seg comm-vis" role="radiogroup" aria-label="Visibility">
+      <label class="{{ 'on' if vis == 'public' }}"><input type="radio" name="visibility" value="public" {{ 'checked' if vis == 'public' }} {{ 'disabled' if closed }}> Public comment <span class="muted">(requester sees it)</span></label>
+      <label class="{{ 'on' if vis == 'internal' }} internal"><input type="radio" name="visibility" value="internal" {{ 'checked' if vis == 'internal' }}> Internal work note <span class="muted">(IT only)</span></label>
+    </div>
+    <textarea name="body" rows="3" required maxlength="10000" placeholder="Write a comment or work note…" class="{{ 'worknote' if vis == 'internal' }}">{{ draft or '' }}</textarea>
+    <div class="journal-actions"><button class="btn btn-primary btn-sm">Post</button></div>
+  </form>
+  {{ activity_stream(activity, False) }}
+</section>
+{{ attachments_list(attachments, ticket, "/agent/tickets/" ~ ticket.number ~ "/attachments", can_attach) }}
+{% endblock %}

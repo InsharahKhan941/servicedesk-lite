@@ -1,0 +1,97 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, role_pill, ticket_rows %}
+{% block title %}{{ team.name }}{% endblock %}
+{% block content %}
+<form method="post" action="/admin/teams/{{ team.id }}" class="record mb-3">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="form-header">
+    <a class="hdr-btn" href="/admin/teams" title="Back to groups">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">Assignment group</span><span class="record-number">{{ team.name }}</span></div>
+    <div class="form-actions"><button class="btn btn-primary">Update</button></div>
+  </div>
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field mandatory"><label for="t-name">Name</label><input id="t-name" name="name" value="{{ team.name }}" maxlength="100" required></div>
+        <div class="field"><label for="t-desc">Description</label><input id="t-desc" name="description" value="{{ team.description or '' }}" maxlength="500"></div>
+      </div>
+      <div class="fcol">
+        <div class="field"><label for="t-active">Active</label>
+          <label class="check-inline"><input id="t-active" type="checkbox" name="is_active" {{ 'checked' if team.is_active }}>
+            {{ 'Accepting new tickets' if team.is_active else 'Inactive: not offered for new assignments' }}</label></div>
+        <div class="field"><label>Default group for</label><input value="{{ categories|map(attribute='name')|join(', ') or '—' }}" readonly></div>
+        <div class="field"><label>Open tickets</label><input value="{{ open_total }} open · {{ blocking }} not closed" readonly></div>
+      </div>
+    </div>
+    {% if team.is_active and blocking %}<p class="small muted">To deactivate this group, first move its {{ blocking }} unclosed ticket(s) to another group{% if categories %} and choose another default group for its categories{% endif %}.</p>{% endif %}
+  </div>
+</form>
+
+<section class="widget mb-3" id="approvers">
+  <div class="widget-head">Approval configuration <span class="small muted">change requests implemented by {{ team.name }}</span></div>
+  <div class="widget-body">
+    {% if approver_problems %}<div class="flash flash-error inline-flash"><span>{{ approver_problems|join(' ') }} New submissions for this team are refused until this is fixed; open rounds can be reassigned under Change Approval Owners.</span></div>{% endif %}
+    <form method="post" action="/admin/teams/{{ team.id }}/approvers" class="approver-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="field mandatory"><label for="ap-1">Primary approver</label>
+        <select id="ap-1" name="primary_id" required><option value="">-- Eligible active IT team member --</option>
+          {% for u in eligible_approvers %}<option value="{{ u.id }}" {{ 'selected' if approver_cfg and approver_cfg.primary_approver_id == u.id }}>{{ u.display_name }}</option>{% endfor %}</select></div>
+      <div class="field mandatory"><label for="ap-2">Secondary approver</label>
+        <select id="ap-2" name="secondary_id" required><option value="">-- A different eligible member --</option>
+          {% for u in eligible_approvers %}<option value="{{ u.id }}" {{ 'selected' if approver_cfg and approver_cfg.secondary_approver_id == u.id }}>{{ u.display_name }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Policy</label><input value="Both must approve" readonly></div>
+      <div><button class="btn btn-primary btn-sm">Save configuration</button></div>
+    </form>
+    {% if approver_cfg %}<form method="post" action="/admin/teams/{{ team.id }}/approvers/clear" class="inline-form" data-confirm="Remove the approval configuration of {{ team.name }}? New changes for this team can't be submitted until it is configured again.">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm btn-link">Remove configuration</button></form>{% endif %}
+    <p class="small muted mt-2 mb-0">Only enabled IT agents who are active members of {{ team.name }} are eligible. A change's requester (or submitter) can never approve it. Changes already awaiting approval keep the two approvers they were submitted with.</p>
+  </div>
+</section>
+
+<div class="widgets mb-3">
+  <section class="widget">
+    <div class="widget-head">Members ({{ members|length }})</div>
+    <table class="list-table">
+      <thead><tr><th>Engineer</th><th class="hide-sm">Roles</th><th>Open tickets</th><th></th></tr></thead>
+      <tbody>
+      {% for m, u in members %}
+        <tr class="{{ 'dim' if not u.enabled }}"><td><div class="member"><span class="avatar xs">{{ u.display_name|initials }}</span>
+              <div><a href="/admin/users/{{ u.id }}">{{ u.display_name }}</a><div class="muted small mono">{{ u.username }}{{ ' · disabled in AD' if not u.enabled }}</div></div></div></td>
+            <td class="hide-sm">{% for r in u.role_codes|sort %}{{ role_pill(r) }} {% endfor %}</td>
+            <td><a href="/admin/tickets?status=open&group={{ team.name|urlencode }}&assignee={{ u.username|urlencode }}">{{ workload.get(u.id, 0) }}</a></td>
+            <td class="text-end">
+              <form method="post" action="/admin/teams/{{ team.id }}/members/{{ u.id }}/remove" class="inline-form" data-confirm="Remove {{ u.display_name }} from {{ team.name }}? Their open tickets in this group go back to the group queue. Closed tickets keep their engineer.">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-sm">Remove</button></form></td></tr>
+      {% else %}<tr class="empty-row"><td colspan="4">No members yet. Tickets in this group cannot be assigned until someone is added.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if team.is_active %}
+    <form method="post" action="/admin/teams/{{ team.id }}/members" class="upload-row">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <select name="user_id" class="cell-input" required aria-label="Add member to {{ team.name }}" style="max-width:none">
+        <option value="">Add IT staff…</option>
+        {% for u in staff %}<option value="{{ u.id }}">{{ u.display_name }} ({{ u.username }})</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-primary">Add</button>
+      <span class="small muted">Only enabled IT agents (SDL-Agents) can be members. Administrators are not team members.</span>
+    </form>
+    {% endif %}
+    {% if former %}
+    <div class="former"><b class="small">Former members</b>
+      {% for m, u in former %}<span class="small muted">{{ u.display_name }} (removed {{ m.removed_at|localtime('%Y-%m-%d') }})</span>{{ ', ' if not loop.last }}{% endfor %}
+    </div>{% endif %}
+  </section>
+  <section class="widget">
+    <div class="widget-head">Unassigned in this group</div>
+    <div class="widget-body">
+      {% set unassigned = workload.get(None, 0) %}
+      <a class="score score-new score-inline" href="/admin/tickets?status=open&group={{ team.name|urlencode }}&assignee=none"><span class="score-num">{{ unassigned }}</span><span class="score-label">open ticket(s) waiting for an engineer</span></a>
+      <p class="small muted mt-2">Tickets can only be assigned to active members of the ticket's group. Removing a member returns their open tickets here; resolved and closed tickets keep the engineer who worked on them.</p>
+    </div>
+  </section>
+</div>
+<section class="widget">
+  <div class="widget-head">Open tickets in {{ team.name }} ({{ open_total }}) <a href="/admin/tickets?status=open&group={{ team.name|urlencode }}">Open list</a></div>
+  {{ ticket_rows(tickets, '/admin/tickets', show_requester=True, empty="No open tickets.") }}
+</section>
+{% endblock %}

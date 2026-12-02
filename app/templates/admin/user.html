@@ -1,0 +1,53 @@
+{% extends "console.html" %}
+{% from "_macros.html" import role_pill, outcome, icon %}
+{% block title %}{{ u.display_name }}{% endblock %}
+{% block content %}
+<div class="record">
+  <div class="form-header">
+    <a class="hdr-btn" href="/admin/users" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">User</span><span class="record-number">{{ u.username }}</span></div>
+    <div class="form-actions">
+      {% if u.source == 'ad' %}
+      <form method="post" action="/admin/users/{{ u.id }}/sync" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-sm" {{ 'disabled' if not sync_enabled }} title="Re-read this user from AD by objectGUID">Refresh from AD</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/admin/users/{{ u.id }}/revoke-sessions" class="inline-form" data-confirm="End all of {{ u.display_name }}'s sessions now?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn-sm btn-primary">Revoke sessions</button>
+      </form>
+    </div>
+  </div>
+  <div class="form-body">
+    <dl class="kv">
+      <dt>Name</dt><dd>{{ u.display_name }}</dd>
+      <dt>User name / UPN</dt><dd>{{ u.username }} · {{ u.upn or '—' }}</dd>
+      <dt>Email</dt><dd>{{ u.email or '—' }}</dd>
+      <dt>Department / title</dt><dd>{{ u.department or '—' }} · {{ u.title or '—' }}</dd>
+      <dt>Roles</dt><dd>{% for r in u.role_codes|sort %}{{ role_pill(r) }} {% else %}none{% endfor %}</dd>
+      <dt>Status</dt><dd>{{ 'Enabled' if u.enabled else 'Disabled' }} · session generation {{ u.session_epoch }}</dd>
+      <dt>AD objectGUID</dt><dd class="mono">{{ u.ad_object_guid }}</dd>
+      <dt>Source</dt><dd>{{ 'Active Directory' if u.source == 'ad' else 'Development user (local only)' }}</dd>
+      <dt>Last sign-in / AD check</dt><dd>{{ u.last_login_at|localtime or '—' }} · {{ u.last_synced_at|localtime or '—' }}</dd>
+      <dt>Assignment groups</dt><dd>{% for t, m in teams %}{% if m.is_active %}<a href="/admin/teams/{{ t.id }}">{{ t.name }}</a>{% else %}<span class="muted">{{ t.name }} (until {{ m.removed_at|localtime('%Y-%m-%d') }})</span>{% endif %}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</dd>
+      <dt>Tickets</dt><dd>{{ requested_total }} raised ({{ requested_open }} open){% if u.is_it_agent %} · <a href="/admin/tickets?status=open&assignee={{ u.username|urlencode }}">{{ assigned_open }} open assigned</a>{% endif %}</dd>
+    </dl>
+    <p class="small muted mb-0">Name, department, enabled state and group membership come from Active Directory and are refreshed at sign-in, by directory synchronization and by Refresh from AD.</p>
+  </div>
+</div>
+<div class="widgets">
+  <section class="widget">
+    <div class="widget-head">Account history <a href="/admin/account-history?who={{ u.username|urlencode }}">Search all</a></div>
+    <table class="list-table"><thead><tr><th>When</th><th>Field</th><th>Change</th><th>Source</th></tr></thead><tbody>
+    {% for h in history %}<tr><td class="nowrap muted">{{ h.created_at|localtime }}</td><td>{{ h.field }}</td><td>{{ h.old_value or '—' }} → {{ h.new_value or '—' }}</td><td>{{ h.source }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="4">No history.</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section class="widget">
+    <div class="widget-head">Audit events</div>
+    <table class="list-table"><thead><tr><th>When</th><th>Event</th><th>Outcome</th><th>Detail</th></tr></thead><tbody>
+    {% for e in events %}<tr><td class="nowrap muted">{{ e.occurred_at|localtime }}</td><td class="mono">{{ e.event_type }}</td><td>{{ outcome(e.outcome) }}</td><td class="small">{{ e.detail.get('reason', '') if e.detail else '' }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="4">No events.</td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+{% endblock %}

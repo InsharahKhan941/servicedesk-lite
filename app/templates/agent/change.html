@@ -1,0 +1,159 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_ticket.html" import activity_stream, attachments_list with context %}
+{% block title %}{{ t.number }}{% endblock %}
+{% macro dstatus(s) %}<span class="dec dec-{{ s }}">{{ {'pending': 'Pending', 'approved': 'Approved', 'rejected': 'Rejected', 'cancelled': 'Not required', 'reassigned': 'Reassigned'}[s] }}</span>{% endmacro %}
+{% block content %}
+{% set terminal = t.status in ('closed', 'cancelled') %}
+<div class="record">
+  <div class="form-header">
+    <a class="hdr-btn" href="{{ base }}" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">Change request</span><span class="record-number">{{ t.number }}</span></div>
+    <a class="hdr-btn clip-count" href="#attachments" title="Attachments">{{ icon('clip', 16) }}<span>{{ attachments|length }}</span></a>
+    <div class="form-actions">
+      {% if not readonly and manage %}
+        {% if t.status in editable %}<a class="btn" href="/agent/changes/{{ t.number }}/edit">Edit</a>{% endif %}
+        {% if t.status in submittable %}
+        <form method="post" action="/agent/changes/{{ t.number }}/submit" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ t.version }}">
+          <button class="btn btn-primary">{{ 'Resubmit for approval' if t.status == 'rejected' or d.current_round else 'Submit for approval' }}</button></form>
+        {% endif %}
+        {% for action, (src, dst) in transitions.items() %}{% if t.status == src and action != 'close' %}
+        <form method="post" action="/agent/changes/{{ t.number }}/transition" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ t.version }}">
+          <button class="btn btn-primary" name="action" value="{{ action }}" {{ 'disabled' if action in ('schedule', 'start') and not approvals_valid }}>{{ actions[action] }}</button></form>
+        {% endif %}{% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  {% if readonly %}<div class="flash flash-info inline-flash"><span>Read-only oversight view. Administrators can reassign an unavailable pending approver but never approve, edit or progress a change.</span></div>{% endif %}
+  <ol class="process-flow" aria-label="Change state">
+    {% set ns = namespace(passed=True) %}
+    {% set stage = 'draft' if t.status in ('rejected', 'cancelled') and not d.current_round else t.status %}
+    {% for s in flow %}
+      {% set cur = s == t.status %}
+      <li class="{{ 'current' if cur else ('done' if ns.passed and t.status in flow else '') }}">{{ labels[s] }}</li>
+      {% if cur %}{% set ns.passed = False %}{% endif %}
+    {% endfor %}
+    {% if t.status in ('rejected', 'cancelled') %}<li class="current terminal">{{ labels[t.status] }}</li>{% endif %}
+  </ol>
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field"><label>Number</label><input value="{{ t.number }}" readonly></div>
+        <div class="field"><label>Requested by</label><input value="{{ t.requester.display_name }}" readonly></div>
+        <div class="field"><label>Implementing team</label><input value="{{ t.assignment_group.name }}" readonly></div>
+        <div class="field"><label>Affected system</label><input value="{{ d.affected_system }}" readonly></div>
+        <div class="field"><label>Risk / priority</label><input value="{{ risks[d.risk] }} · {{ PRIORITY_LABELS[t.priority] }}" readonly></div>
+        <div class="field"><label>State</label><input value="{{ labels[t.status] }}" readonly></div>
+      </div>
+      <div class="fcol">
+        <div class="field"><label>Planned start</label><input value="{{ d.planned_start|localtime('%Y-%m-%d %H:%M') }}" readonly></div>
+        <div class="field"><label>Planned end</label><input value="{{ d.planned_end|localtime('%Y-%m-%d %H:%M') }}" readonly></div>
+        <div class="field"><label>Actual start / end</label><input value="{{ d.actual_start|localtime('%Y-%m-%d %H:%M') if d.actual_start else '—' }} / {{ d.actual_end|localtime('%Y-%m-%d %H:%M') if d.actual_end else '—' }}" readonly></div>
+        <div class="field"><label for="c-impl-who">Implementer</label>
+          {% if not readonly and manage and not terminal %}
+          <form method="post" action="/agent/changes/{{ t.number }}/implementer" class="inline-select">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ t.version }}">
+            <select id="c-impl-who" name="assignee_id"><option value="none">-- Nobody yet --</option>
+              {% for u in implementers %}<option value="{{ u.id }}" {{ 'selected' if t.assigned_to_id == u.id }}>{{ u.display_name }}{{ ' (me)' if u.id == user.id }}</option>{% endfor %}
+            </select><button class="btn btn-sm">Set</button></form>
+          {% else %}<input value="{{ t.assignee.display_name if t.assignee else '—' }}" readonly>{% endif %}</div>
+        <div class="field"><label>Opened / updated</label><input value="{{ t.created_at|localtime('%Y-%m-%d %H:%M') }} / {{ t.updated_at|localtime('%Y-%m-%d %H:%M') }}" readonly></div>
+        <div class="field"><label>SLA</label><input value="Not applicable to changes" readonly></div>
+      </div>
+    </div>
+    <div class="field wide"><label>Short description</label><input value="{{ t.title }}" readonly></div>
+    <div class="field wide"><label>Description / justification</label><div class="readonly-area">{{ t.description }}</div></div>
+    <div class="field wide"><label>Implementation plan</label><div class="readonly-area">{{ d.implementation_plan }}</div></div>
+    <div class="field wide"><label>Backout plan</label><div class="readonly-area">{{ d.backout_plan }}</div></div>
+    <div class="field wide"><label>Test and validation plan</label><div class="readonly-area">{{ d.test_plan }}</div></div>
+    {% if d.outcome or (t.status == 'cancelled' and d.closure_notes) %}
+    <div class="field wide"><label>{{ 'Outcome' if d.outcome else 'Cancellation reason' }}</label><div class="readonly-area">{{ (outcomes[d.outcome] ~ ': ') if d.outcome }}{{ d.closure_notes }}</div></div>{% endif %}
+  </div>
+</div>
+
+{# ---- approvals (H) -------------------------------------------------------------------------------- #}
+<section class="record comm-panel" id="approvals">
+  <div class="comm-head"><h2>Approvals</h2>
+    <span class="small muted">Both approvers of the implementing team must approve. {% if current %}Round {{ current.round_no }}: {{ current.status }}.{% elif config %}Configured: {{ config.primary.display_name }} and {{ config.secondary.display_name }}.{% else %}No approvers configured for {{ t.assignment_group.name }}.{% endif %}</span></div>
+  {% if mine and not readonly %}
+  <form method="post" action="/agent/changes/{{ t.number }}/decision" class="decision-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision_id" value="{{ mine.id }}">
+    {% if my_problem %}<div class="flash flash-error inline-flash"><span>You can't decide on this change: {{ my_problem }}. An administrator can reassign the approval.</span></div>
+    {% else %}
+    <label for="dec-comment" class="small"><b>Your decision on round {{ current.round_no }}</b> (a comment is required to reject)</label>
+    <textarea id="dec-comment" name="comment" rows="2" maxlength="2000" placeholder="Comment"></textarea>
+    <div class="journal-actions"><button class="btn btn-danger-outline" name="action" value="reject">Reject</button>
+      <button class="btn btn-primary" name="action" value="approve">Approve</button></div>
+    {% endif %}
+  </form>
+  {% endif %}
+  {% for r in rounds %}
+  <div class="round {{ 'round-current' if current and r.id == current.id }}">
+    <div class="round-head"><b>Round {{ r.round_no }}</b> <span class="round-status rs-{{ r.status }}">{{ r.status|capitalize }}</span>
+      <span class="small muted">submitted {{ r.submitted_at|localtime('%Y-%m-%d %H:%M') }}{{ ' · closed ' ~ r.closed_at|localtime('%Y-%m-%d %H:%M') if r.closed_at }}{{ ' · ' ~ r.close_reason if r.close_reason }}</span></div>
+    <table class="list-table compact">
+      <thead><tr><th>Approver</th><th>Decision</th><th>When</th><th>Comment</th>{% if readonly %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for dd in r.decisions|sort(attribute='created_at') %}
+        <tr class="{{ 'muted' if dd.status == 'reassigned' }}"><td>{{ 'Owner ' ~ dd.slot }} · {{ dd.approver.display_name }}</td><td>{{ dstatus(dd.status) }}</td>
+          <td class="nowrap">{{ dd.decided_at|localtime('%Y-%m-%d %H:%M') if dd.decided_at else '—' }}</td>
+          <td>{{ dd.comment or '' }}{% if dd.status == 'reassigned' %}<span class="small muted">Reassigned: {{ dd.reassign_reason }}</span>{% endif %}</td>
+          {% if readonly %}<td>{% if dd.status == 'pending' and r.status == 'pending' and reassign_candidates is defined %}
+            <form method="post" action="/admin/changes/{{ t.number }}/reassign" class="inline-select">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="decision_id" value="{{ dd.id }}">
+              <select name="approver_id" aria-label="New approver"><option value="">-- Reassign to --</option>
+                {% for u in reassign_candidates if u.id != dd.approver_id %}<option value="{{ u.id }}">{{ u.display_name }}</option>{% endfor %}</select>
+              <input name="reason" placeholder="Reason" maxlength="1000" required>
+              <button class="btn btn-sm">Reassign</button>
+              {% if ineligible.get(dd.id) %}<span class="small text-danger">{{ ineligible[dd.id] }}</span>{% endif %}
+            </form>{% endif %}</td>{% endif %}</tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="small muted">Not submitted yet.</p>{% endfor %}
+</section>
+
+{% if not readonly and manage and (t.status == 'review' or t.status in cancellable) %}
+<section class="record comm-panel">
+  <div class="comm-head"><h2>{{ 'Close the change' if t.status == 'review' else 'Cancel the change' }}</h2></div>
+  {% if t.status == 'review' %}
+  <form method="post" action="/agent/changes/{{ t.number }}/transition" class="comm-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ t.version }}">
+    <input type="hidden" name="action" value="close">
+    <div class="field"><label for="c-outcome">Outcome</label><select id="c-outcome" name="outcome" required><option value="">-- Select outcome --</option>
+      {% for k, label in outcomes.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+    <textarea name="notes" rows="2" required maxlength="10000" placeholder="Review notes: what was done, verification results"></textarea>
+    <div class="journal-actions"><button class="btn btn-primary">Close change</button></div>
+  </form>
+  {% else %}
+  <form method="post" action="/agent/changes/{{ t.number }}/cancel" class="comm-form" data-confirm="Cancel {{ t.number }}? This can't be undone.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ t.version }}">
+    <textarea name="reason" rows="2" required maxlength="2000" placeholder="Reason for cancelling"></textarea>
+    <div class="journal-actions"><button class="btn">Cancel change</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="record comm-panel" id="activity">
+  <div class="comm-head"><h2>Communication</h2><span class="small muted">Posting never changes the change's fields, state or approvals.</span></div>
+  {% if not readonly and (can_comment or can_internal) %}
+  <form method="post" action="/agent/changes/{{ t.number }}/post" class="comm-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% set vis = draft_visibility or ('public' if can_comment else 'internal') %}
+    <div class="seg comm-vis" role="radiogroup" aria-label="Visibility">
+      {% if can_comment %}<label class="{{ 'on' if vis == 'public' }}"><input type="radio" name="visibility" value="public" {{ 'checked' if vis == 'public' }}> Comment <span class="muted">(everyone on the change)</span></label>{% endif %}
+      {% if can_internal %}<label class="{{ 'on' if vis == 'internal' }} internal"><input type="radio" name="visibility" value="internal" {{ 'checked' if vis == 'internal' }}> Internal work note <span class="muted">(implementing team)</span></label>{% endif %}
+    </div>
+    <textarea name="body" rows="3" required maxlength="10000" placeholder="Write a comment or work note…">{{ draft or '' }}</textarea>
+    <div class="journal-actions"><button class="btn btn-primary btn-sm">Post</button></div>
+  </form>
+  {% endif %}
+  {{ activity_stream(activity, False) }}
+</section>
+{{ attachments_list(attachments, t, "/agent/changes/" ~ t.number ~ "/attachments", can_attach and not readonly, readonly) }}
+{% endblock %}

@@ -1,0 +1,78 @@
+{# Shared ticket parts for the portal and agent record pages. #}
+{% from "_macros.html" import icon %}
+
+{% macro process_flow(ticket) %}
+{% set flow = ['new', 'assigned', 'in_progress', 'resolved', 'closed'] %}
+{% set stage = {'on_hold': 'in_progress', 'reopened': 'in_progress'}.get(ticket.status, ticket.status) %}
+<ol class="process-flow" aria-label="Ticket state">
+  {% set ns = namespace(passed=True) %}
+  {% for s in flow %}
+    {% set cur = s == stage %}
+    <li class="{{ 'current' if cur else ('done' if ns.passed else '') }}">{{ STATUS_LABELS[ticket.status] if cur else STATUS_LABELS[s] }}</li>
+    {% if cur %}{% set ns.passed = False %}{% endif %}
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro resolution_box(ticket) %}
+{% if ticket.resolution_code %}
+<div class="resolution-box">
+  <div class="resolution-head">{{ icon('info', 16) }} Resolution · {{ ticket.resolution_code }}
+    {% if ticket.resolved_at %}<span class="muted small">· {{ ticket.resolved_at|localtime }}</span>{% endif %}</div>
+  <div class="resolution-body">{{ ticket.resolution_notes }}</div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro activity_stream(activity, portal) %}
+<ul class="activity">
+  {% for a in activity %}
+  <li class="act act-{{ a.kind }}{{ ' act-staff' if a.staff and a.kind == 'comment' }}">
+    <span class="avatar sm">{{ a.who|initials }}</span>
+    <div class="act-card">
+      <div class="act-head"><b>{{ a.who }}</b>
+        <span class="act-type">{{ {'work_note': 'Work notes (internal)', 'comment': ('IT Service Desk' if portal and a.staff else 'Additional comments'), 'field': 'Field changes'}[a.kind] }}</span>
+        <span class="act-time">{{ a.when|localtime }}</span></div>
+      <div class="act-body">{{ a.text }}</div>
+    </div>
+  </li>
+  {% else %}<li class="muted">No activity yet.</li>{% endfor %}
+</ul>
+{% endmacro %}
+
+{% macro file_picker(id) %}
+<input id="{{ id }}" type="file" name="files" multiple accept="{{ accept }}" data-file-picker
+       data-max-bytes="{{ max_upload_bytes }}" data-max-files="{{ max_files }}" data-max-mb="{{ max_upload_mb }}">
+<span class="small muted upload-rules" data-file-message>Up to {{ max_files }} files, {{ max_upload_mb }} MB each · {{ allowed_label }}</span>
+{% endmacro %}
+
+{% macro attachments_list(attachments, ticket, upload_url, can_attach, readonly=False) %}
+<div class="related" id="attachments">
+  <div class="related-tabs"><span class="tab active">{{ icon('clip', 14) }} Attachments ({{ attachments|length }})</span></div>
+  {% if readonly %}
+  <p class="upload-bar small muted">Read-only oversight view: files can be downloaded but not added.</p>
+  {% elif can_attach %}
+  <form method="post" action="{{ upload_url }}" enctype="multipart/form-data" class="upload-bar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="att-files" class="upload-label">{{ icon('clip', 14) }} Attach files</label>
+    {{ file_picker('att-files') }}
+    <button class="btn btn-primary btn-sm" data-upload-button>Upload</button>
+  </form>
+  {% else %}
+  <p class="upload-bar small muted">{{ ticket.number }} is closed, so files can no longer be added. Existing files can still be downloaded.</p>
+  {% endif %}
+  <div class="table-scroll">
+  <table class="list-table attachments-table">
+    <thead><tr><th>File name</th><th>Size</th><th class="hide-sm">Uploaded by</th><th>Uploaded</th></tr></thead>
+    <tbody>
+    {% for a in attachments %}<tr>
+      <td><a class="rec-link file-link" href="/attachments/{{ a.id }}" download title="Download {{ a.original_filename }}">{{ icon('clip', 13) }}<span>{{ a.original_filename }}</span></a></td>
+      <td class="nowrap">{{ a.size_bytes|filesize }}</td>
+      <td class="hide-sm">{{ a.uploaded_by.display_name if a.uploaded_by else '' }}</td>
+      <td class="nowrap">{{ a.uploaded_at|localtime('%Y-%m-%d %H:%M') }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="4">No attachments yet</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endmacro %}

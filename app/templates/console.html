@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block body_class %}app{% endblock %}
+{% block body %}
+{% set titles = {'portal': 'Employee Portal', 'agent': 'Agent Workspace', 'admin': 'Administration'} %}
+<header class="banner">
+  <button class="banner-btn nav-toggle" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 20) }}</button>
+  <a href="{{ user.landing_url }}" class="brand">
+    <span class="brand-mark">SD</span><span class="brand-word">ServiceDesk <b>Lite</b></span>
+  </a>
+  <span class="console-name">{{ titles[console] }}</span>
+  {# V2: no console switcher. Each web app serves one audience; the tag says which site this is. #}
+  {% if app_mode %}<span class="site-tag site-tag-{{ app_mode }}">{{ 'Internal' if app_mode == 'internal' else 'Self-Service' }}</span>{% endif %}
+  {% if user.is_agent or user.is_admin %}
+  <form class="banner-search" action="{{ '/agent/queue/all' if user.is_agent else '/admin/tickets' }}" method="get" role="search">
+    {{ icon('search', 16) }}<input type="search" name="q" placeholder="Search tickets by number or keyword" aria-label="Search tickets">
+  </form>
+  {% endif %}
+  <div class="banner-right" {% if user.is_employee %}style="margin-left:auto"{% endif %}>
+    <details class="user-menu">
+      <summary>
+        <span class="avatar">{{ user.user.display_name|initials }}</span>
+        <span class="user-name">{{ user.user.display_name }}</span>{{ icon('caret', 14) }}
+      </summary>
+      <div class="menu-pop">
+        <div class="menu-head">
+          <b>{{ user.user.display_name }}</b>
+          <span>{{ user.user.upn or user.user.username }}</span>
+          <span><span class="pill pill-{{ user.role }} me-1">{{ {'employee': 'Employee', 'agent': 'IT Agent', 'admin': 'Administrator'}.get(user.role, '') }}</span></span>
+        </div>
+        {% if user.is_employee %}<a class="menu-item" href="/portal/profile">{{ icon('list', 16) }} My profile</a>{% endif %}
+        <form method="post" action="/logout">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="menu-item">{{ icon('logout', 16) }} Log out</button>
+        </form>
+      </div>
+    </details>
+  </div>
+</header>
+
+<div class="frame">
+  <aside class="navigator" id="navigator">
+    <div class="nav-filter">
+      {{ icon('filter', 15) }}
+      <input id="navFilter" type="search" placeholder="Filter navigator" autocomplete="off" aria-label="Filter navigator">
+    </div>
+    <div class="nav-scroll">
+      {% macro mod(href, label, sub=False) -%}
+        <a href="{{ href }}" class="module{{ ' sub' if sub }}{{ ' active' if current_url == href }}">{{ label }}</a>
+      {%- endmacro %}
+      {% if console == 'portal' %}
+        <details class="app-group" open><summary>Self-Service</summary>
+          {{ mod('/portal', 'Home') }}
+          {{ mod('/portal/new?type=incident', 'Report an Incident') }}
+          {{ mod('/portal/new?type=request', 'Raise a Service Request') }}
+          {{ mod('/portal/tickets', 'My Tickets') }}
+          {{ mod('/portal/tickets?status=open', 'My Open Tickets', True) }}
+          {{ mod('/portal/tickets?status=resolved', 'Awaiting My Confirmation', True) }}
+          {{ mod('/portal/notifications', 'Notifications') }}
+          {{ mod('/portal/profile', 'My Profile') }}
+        </details>
+      {% elif console == 'agent' %}
+        <details class="app-group" open><summary>IT Workspace</summary>
+          {{ mod('/agent', 'Dashboard') }}
+          {{ mod('/agent/queue/mine', 'My Assignments') }}
+          {{ mod('/agent/queue/team', 'My Team Queue') }}
+          {{ mod('/agent/queue/unassigned', 'Unassigned Tickets') }}
+          {{ mod('/agent/queue/incidents', 'Incidents') }}
+          {{ mod('/agent/queue/requests', 'Service Requests') }}
+          {{ mod('/agent/changes', 'Change Requests') }}
+          {{ mod('/agent/raised', 'My Raised Tickets') }}
+          {{ mod('/agent/approvals', 'My Pending Approvals') }}
+          {{ mod('/agent/approvals/history', 'Approval History') }}
+          {{ mod('/agent/notifications', 'Notifications') }}
+        </details>
+        <details class="app-group" open><summary>Create</summary>
+          {{ mod('/agent/new?type=incident', 'New Incident') }}
+          {{ mod('/agent/new?type=request', 'New Service Request') }}
+          {{ mod('/agent/changes/new', 'New Change Request') }}
+        </details>
+      {% else %}
+        <details class="app-group" open><summary>Administration</summary>
+          {{ mod('/admin', 'Dashboard') }}
+          {{ mod('/admin/tickets', 'All Tickets (read-only)') }}
+          {{ mod('/admin/tickets?sla=overdue&sort=due&dir=asc', 'Overdue Tickets', True) }}
+          {{ mod('/admin/changes', 'All Changes (read-only)') }}
+          {{ mod('/admin/users', 'Users') }}
+          {{ mod('/admin/directory-sync', 'Directory Synchronization', True) }}
+          {{ mod('/admin/teams', 'Teams & Members') }}
+          {{ mod('/admin/approval-owners', 'Change Approval Owners') }}
+          {{ mod('/admin/categories', 'Categories & Request Types') }}
+          {{ mod('/admin/sla', 'SLA Policies') }}
+          {{ mod('/admin/roles', 'AD Role Mappings') }}
+        </details>
+        <details class="app-group" open><summary>Audit &amp; Account History</summary>
+          {{ mod('/admin/audit', 'Audit Log') }}
+          {{ mod('/admin/audit?event=admin.*', 'Administrative Changes', True) }}
+          {{ mod('/admin/audit?event=login.failure', 'Failed Sign-ins', True) }}
+          {{ mod('/admin/account-history', 'Account History') }}
+          {{ mod('/admin/ticket-history', 'Ticket Field Changes') }}
+        </details>
+        <details class="app-group" open><summary>Reports &amp; Health</summary>
+          {{ mod('/admin/reports', 'Reports') }}
+          {{ mod('/admin/health', 'System Health') }}
+        </details>
+      {% endif %}
+      <p class="nav-empty" hidden>No matches.</p>
+    </div>
+    {% if environment != 'production' %}<div class="env-tag">{{ environment }} instance</div>{% endif %}
+  </aside>
+
+  <main class="workspace">
+    {% for f in flashes %}
+      <div class="flash flash-{{ f.cat }}" role="status"><span>{{ f.msg }}</span><button type="button" class="flash-x" data-dismiss-flash aria-label="Dismiss">{{ icon('x', 14) }}</button></div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

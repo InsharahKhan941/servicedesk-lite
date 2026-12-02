@@ -1,0 +1,48 @@
+{% extends "console.html" %}
+{% from "_macros.html" import role_pill, icon %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Users</h1>
+    <form class="list-search" method="get">
+      <input type="hidden" name="role" value="{{ role }}"><input type="hidden" name="state" value="{{ state }}"><input type="hidden" name="department" value="{{ department }}">
+      <label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Name, user name, email or department">
+    </form>
+    <div class="list-header-right">
+      <a class="btn btn-sm" href="/admin/directory-sync">Directory Synchronization</a>
+    </div>
+  </div>
+  <form class="filters-bar" method="get">
+    <input type="hidden" name="q" value="{{ q }}">
+    <select name="role" aria-label="Role"><option value="">Any role</option>
+      {% for r, label in [('employee','Employee'),('agent','IT Agent'),('admin','Administrator')] %}<option value="{{ r }}" {{ 'selected' if role == r }}>{{ label }}</option>{% endfor %}</select>
+    <select name="state" aria-label="Status"><option value="">Any status</option>
+      <option value="enabled" {{ 'selected' if state == 'enabled' }}>Enabled</option><option value="disabled" {{ 'selected' if state == 'disabled' }}>Disabled</option></select>
+    <select name="department" aria-label="Department"><option value="">Any department</option>
+      {% for d in departments %}<option {{ 'selected' if department == d }}>{{ d }}</option>{% endfor %}</select>
+    <button class="btn btn-sm">Apply</button><a class="btn btn-sm" href="/admin/users">Clear</a>
+    <span class="small muted ms-auto">Identities, groups and enabled state come from Active Directory and cannot be edited here.</span>
+  </form>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>Name</th><th>User name</th><th class="hide-sm">Department</th><th>Roles</th><th>Status</th><th class="hide-sm" title="Open tickets raised / open tickets assigned">Open tickets</th><th class="hide-md">Source</th><th class="hide-md">Last sign-in</th><th class="hide-md">Last AD check</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr class="{{ 'dim' if not u.enabled }}">
+        <td class="nowrap"><span class="avatar xs">{{ u.display_name|initials }}</span> <a class="rec-link" href="/admin/users/{{ u.id }}">{{ u.display_name }}</a></td>
+        <td class="mono">{{ u.username }}</td><td class="hide-sm">{{ u.department or '' }}</td>
+        <td>{% for r in u.role_codes|sort %}{{ role_pill(r) }} {% else %}<span class="pill pill-off">none</span>{% endfor %}</td>
+        <td>{% if u.enabled %}<span class="pill pill-on">Enabled</span>{% else %}<span class="pill pill-off">Disabled</span>{% endif %}</td>
+        <td class="hide-sm nowrap small">{{ open_requested.get(u.id, 0) }} raised{% if u.is_it_agent %} · <a href="/admin/tickets?status=open&assignee={{ u.username|urlencode }}">{{ open_assigned.get(u.id, 0) }} assigned</a>{% endif %}</td>
+        <td class="hide-md">{{ 'Active Directory' if u.source == 'ad' else 'Development' }}</td>
+        <td class="hide-md nowrap muted">{{ u.last_login_at|ago }}</td><td class="hide-md nowrap muted">{{ u.last_synced_at|ago }}</td>
+      </tr>
+    {% else %}<tr class="empty-row"><td colspan="9">No users yet. Users appear after their first sign-in.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="list-footer"><span class="small muted">{{ users|length }} user(s)</span></div>
+</div>
+{% endblock %}

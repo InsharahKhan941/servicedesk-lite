@@ -1,0 +1,52 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, prio, ticket_rows %}
+{% block title %}SLA Policies{% endblock %}
+{% macro hours(m) %}{{ '%g' % (m / 60) }}{% endmacro %}
+{% macro human(m) %}{% if m < 60 %}{{ m }} min{% elif m % 1440 == 0 %}{{ m // 1440 }} day{{ 's' if m // 1440 != 1 }}{% elif m % 60 == 0 %}{{ m // 60 }} h{% else %}{{ m // 60 }} h {{ m % 60 }} min{% endif %}{% endmacro %}
+{% block content %}
+<div class="page-bar"><h1>SLA policies</h1>
+  <span class="small muted">24 × 7 clock: targets are measured from when the ticket is raised. No business hours or calendars.</span></div>
+<section class="widget mb-3">
+  <div class="table-scroll">
+  <table class="list-table sla-table">
+    <thead><tr><th>Priority</th><th>Policy name</th><th>Respond within (hours)</th><th>Resolve within (hours)</th><th>Active</th><th class="hide-sm">Open</th><th class="hide-sm">Overdue</th><th></th></tr></thead>
+    <tbody>
+    {% for pol in policies %}
+      <tr>
+        <td class="nowrap">{{ prio(pol.priority) }}</td>
+        <td><form method="post" action="/admin/sla/{{ pol.priority }}" id="sla-{{ pol.priority }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
+          <input form="sla-{{ pol.priority }}" class="cell-input" name="name" value="{{ pol.name }}" maxlength="64" required aria-label="Policy name for {{ PRIORITY_LABELS[pol.priority] }}"></td>
+        <td><input form="sla-{{ pol.priority }}" class="cell-input num" name="response_hours" value="{{ hours(pol.response_minutes) }}" inputmode="decimal" required aria-label="Response target in hours">
+          <span class="small muted">{{ human(pol.response_minutes) }}</span></td>
+        <td><input form="sla-{{ pol.priority }}" class="cell-input num" name="resolution_hours" value="{{ hours(pol.resolution_minutes) }}" inputmode="decimal" required aria-label="Resolution target in hours">
+          <span class="small muted">{{ human(pol.resolution_minutes) }}</span></td>
+        <td><input form="sla-{{ pol.priority }}" type="checkbox" name="is_active" {{ 'checked' if pol.is_active }} aria-label="Active"></td>
+        <td class="hide-sm"><a href="/admin/tickets?status=open&priority={{ pol.priority }}">{{ open_by_priority.get(pol.priority, 0) }}</a></td>
+        <td class="hide-sm">{% set od = overdue_by_priority.get(pol.priority, 0) %}<a class="{{ 'sla-breached-text' if od else 'muted' }}" href="/admin/tickets?sla=overdue&priority={{ pol.priority }}">{{ od }}</a></td>
+        <td class="text-end"><button class="btn btn-sm btn-primary" form="sla-{{ pol.priority }}">Save</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="widget-body small muted m-0">Enter hours (0.25 = 15 minutes, 72 = 3 days). New targets apply to new tickets and to tickets whose priority changes; existing due dates are not recalculated. An inactive policy means new tickets of that priority get no due dates.</p>
+</section>
+<section class="widget">
+  <div class="widget-head">Overdue tickets ({{ overdue_total }}) <a href="/admin/tickets?sla=overdue&sort=due&dir=asc">Open full list</a></div>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th>State</th><th class="hide-sm">Assignment group</th><th class="hide-sm">Assigned to</th><th>Resolve by</th><th>Overdue by</th></tr></thead>
+    <tbody>
+    {% for t in overdue %}
+      {% set late = ((now_utc - t.resolution_due_at).total_seconds() / 3600)|round(0, 'floor')|int %}
+      <tr><td class="nowrap"><a class="rec-link" href="/admin/tickets/{{ t.number }}">{{ t.number }}</a></td><td class="desc-cell">{{ t.title }}</td>
+        <td class="nowrap">{{ prio(t.priority) }}</td><td class="nowrap">{{ STATUS_LABELS[t.status] }}</td>
+        <td class="hide-sm">{{ t.assignment_group.name if t.assignment_group else '' }}</td><td class="hide-sm">{{ t.assignee.display_name if t.assignee else '' }}</td>
+        <td class="nowrap sla-breached-text">{{ t.resolution_due_at|localtime('%d %b %H:%M') }}</td>
+        <td class="nowrap">{{ (late // 24) ~ ' d ' if late >= 24 }}{{ late % 24 }} h</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="8">Nothing is overdue.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

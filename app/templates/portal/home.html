@@ -1,0 +1,27 @@
+{% extends "console.html" %}
+{% block title %}Employee Portal{% endblock %}
+{% block content %}
+<div class="dash">
+  <div class="dash-head"><h1>How can we help, {{ user.user.display_name.split()[0] }}?</h1></div>
+  <section class="dash-actions">
+    <a class="dash-action" href="/portal/new?type=incident"><b>Report an incident</b><span>Something is broken or not working.</span></a>
+    <a class="dash-action" href="/portal/new?type=request"><b>Raise a service request</b><span>Software, access, equipment or a shared folder.</span></a>
+  </section>
+  <section class="kpis three">
+    <a class="kpi" href="/portal/tickets?status=open"><span class="kpi-num">{{ open_count }}</span><span class="kpi-label">Open</span></a>
+    <a class="kpi" href="/portal/tickets?status=resolved"><span class="kpi-num">{{ counts.get('resolved', 0) }}</span><span class="kpi-label">Resolved, awaiting your confirmation</span></a>
+    <a class="kpi" href="/portal/tickets?status=closed"><span class="kpi-num">{{ counts.get('closed', 0) }}</span><span class="kpi-label">Closed</span></a>
+  </section>
+  <section class="panel">
+    <h2 class="panel-title">Recent tickets <a href="/portal/tickets">View all</a></h2>
+    <table class="mini-table">
+      <tbody>
+      {% for t in recent %}
+        <tr><td class="nowrap"><a href="/portal/tickets/{{ t.number }}">{{ t.number }}</a></td><td>{{ t.title }}</td>
+          <td class="when">{{ STATUS_LABELS[t.status] }}</td><td class="when">{{ t.updated_at|ago }}</td></tr>
+      {% else %}<tr><td class="muted">You have not raised any tickets yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+</div>
+{% endblock %}

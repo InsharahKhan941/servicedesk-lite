@@ -1,0 +1,43 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, prio, state %}
+{% from "_ticket.html" import process_flow, resolution_box, activity_stream, attachments_list with context %}
+{% block title %}{{ ticket.number }}{% endblock %}
+{% block content %}
+<div class="record">
+  <div class="form-header">
+    <a class="hdr-btn" href="/admin/tickets" title="Back to all tickets">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">{{ 'Incident' if ticket.type == 'incident' else 'Service request' }}</span>
+      <span class="record-number">{{ ticket.number }}</span></div>
+    <a class="hdr-btn clip-count" href="#attachments" title="Attachments">{{ icon('clip', 16) }}<span>{{ attachments|length }}</span></a>
+    <div class="form-actions"><span class="pill pill-off" title="Administrators oversee records but never change operational tickets">Read-only oversight</span></div>
+  </div>
+  {{ process_flow(ticket) }}
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field"><label>Number</label><input value="{{ ticket.number }}" readonly></div>
+        <div class="field"><label>Requested by</label><input value="{{ ticket.requester.display_name }}{{ ' · ' ~ ticket.requester.department if ticket.requester.department }}" readonly></div>
+        <div class="field"><label>Created by</label><input value="{{ ticket.created_by.display_name }} · {{ ticket.contact_channel|replace('walk_in', 'walk-in') }}" readonly></div>
+        <div class="field"><label>{{ 'Request type' if ticket.category.kind == 'request' else 'Category' }}</label><input value="{{ ticket.category.name }}" readonly></div>
+        <div class="field"><label>Priority</label><input value="{{ PRIORITY_LABELS[ticket.priority] }}" readonly></div>
+        <div class="field"><label>Opened</label><input value="{{ ticket.created_at|localtime }}" readonly></div>
+      </div>
+      <div class="fcol">
+        <div class="field"><label>State</label><input value="{{ STATUS_LABELS[ticket.status] }}" readonly></div>
+        <div class="field"><label>Assignment group</label><input value="{{ ticket.assignment_group.name if ticket.assignment_group else '—' }}" readonly></div>
+        <div class="field"><label>Assigned to</label><input value="{{ ticket.assignee.display_name if ticket.assignee else '—' }}" readonly></div>
+        <div class="field"><label>Respond by (SLA)</label><input value="{{ ticket.response_due_at|localtime('%Y-%m-%d %H:%M') }}{{ (' · responded ' ~ ticket.first_response_at|localtime('%Y-%m-%d %H:%M')) if ticket.first_response_at else ' · no engineer reply yet' }}" readonly></div>
+        <div class="field"><label>Resolve by (SLA)</label><input value="{{ ticket.resolution_due_at|localtime('%Y-%m-%d %H:%M') }}" readonly
+             class="{{ 'sla-breached' if ticket.resolution_due_at and not ticket.resolved_at and ticket.resolution_due_at < now_utc }}"></div>
+      </div>
+    </div>
+    <div class="field wide"><label>{{ 'Requested item or service' if ticket.type == 'request' else 'Short description' }}</label><input value="{{ ticket.title }}" readonly></div>
+    {% if ticket.required_by %}<div class="field wide"><label>Required by</label><input value="{{ ticket.required_by.strftime('%Y-%m-%d') }}" readonly class="w-date"></div>{% endif %}
+    <div class="field wide"><label>{{ 'Business justification' if ticket.type == 'request' else 'Description' }}</label><div class="readonly-area">{{ ticket.description }}</div></div>
+    {% if ticket.resolution_code %}<div class="field wide"><label>Resolution</label><div>{{ resolution_box(ticket) }}</div></div>{% endif %}
+    <div class="section-title">Activity <span class="small muted">(including internal work notes)</span></div>
+    {{ activity_stream(activity, False) }}
+  </div>
+</div>
+{{ attachments_list(attachments, ticket, None, False, readonly=True) }}
+{% endblock %}

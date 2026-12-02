@@ -1,0 +1,74 @@
+{# Inline SVG icons (stroke style), so there are no external icon dependencies. #}
+{% macro icon(name, size=18) -%}
+<svg class="ico" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{%- if name == 'filter' %}<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/>
+{%- elif name == 'search' %}<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+{%- elif name == 'info' %}<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.5"/>
+{%- elif name == 'menu' %}<path d="M4 6h16M4 12h16M4 18h16"/>
+{%- elif name == 'help' %}<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.5"/>
+{%- elif name == 'gear' %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+{%- elif name == 'first' %}<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>
+{%- elif name == 'prev' %}<path d="m15 18-6-6 6-6"/>
+{%- elif name == 'next' %}<path d="m9 18 6-6-6-6"/>
+{%- elif name == 'last' %}<path d="m13 17 5-5-5-5M6 17l5-5-5-5"/>
+{%- elif name == 'back' %}<path d="m15 18-6-6 6-6"/>
+{%- elif name == 'caret' %}<path d="m6 9 6 6 6-6"/>
+{%- elif name == 'clip' %}<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>
+{%- elif name == 'logout' %}<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+{%- elif name == 'columns' %}<path d="M4 6h16M4 12h16M4 18h16"/>
+{%- elif name == 'x' %}<path d="M18 6 6 18M6 6l12 12"/>
+{%- elif name == 'list' %}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+{%- endif %}
+</svg>
+{%- endmacro %}
+
+
+{% macro state(s) %}<span class="state status-{{ s }}"><span class="dot"></span>{{ STATUS_LABELS.get(s, s) }}</span>{% endmacro %}
+{% macro prio(p) %}<span class="prio prio-{{ p }}"><span class="dot"></span>{{ PRIORITY_LABELS.get(p, p) }}</span>{% endmacro %}
+{% macro role_pill(r) %}<span class="pill pill-{{ r }}">{{ {'employee': 'Employee', 'agent': 'IT Agent', 'admin': 'Administrator'}.get(r, r) }}</span>{% endmacro %}
+{% macro outcome(o) %}<span class="pill pill-{{ o }}">{{ o }}</span>{% endmacro %}
+
+{# Ticket list (ServiceNow-style list view). base = '/portal/tickets' or '/agent/tickets' #}
+{% macro ticket_rows(tickets, base, show_requester=False, show_assignment=True, empty="No records to display") %}
+<div class="table-scroll">
+<table class="list-table records">
+  <thead><tr>
+    <th>Number</th><th>Short description</th>
+    {% if show_requester %}<th class="hide-sm">Requested by</th>{% endif %}
+    <th class="hide-md">Category</th><th>Priority</th><th>State</th>
+    {% if show_assignment %}<th class="hide-sm">Assignment group</th><th class="hide-sm">Assigned to</th>{% endif %}
+    <th class="hide-md">Updated</th>
+  </tr></thead>
+  <tbody>
+  {% for t in tickets %}
+    <tr>
+      <td class="nowrap"><a class="rec-link" href="{{ base }}/{{ t.number }}">{{ t.number }}</a></td>
+      <td class="desc-cell">{{ t.title }}</td>
+      {% if show_requester %}<td class="hide-sm">{{ t.requester.display_name }}</td>{% endif %}
+      <td class="hide-md">{{ t.category.name }}</td>
+      <td class="nowrap">{{ prio(t.priority) }}</td>
+      <td class="nowrap">{{ state(t.status) }}</td>
+      {% if show_assignment %}
+      <td class="hide-sm">{{ t.assignment_group.name if t.assignment_group else '' }}</td>
+      <td class="hide-sm">{{ t.assignee.display_name if t.assignee else '' }}</td>
+      {% endif %}
+      <td class="hide-md nowrap muted">{{ t.updated_at|localtime }}</td>
+    </tr>
+  {% else %}
+    <tr class="empty-row"><td colspan="10">{{ empty }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro pager(page, pages, total, first, last, base_qs) %}
+<div class="pager">
+  {% set pq = base_qs ~ ('&' if base_qs else '') %}
+  <a class="pg-btn{{ ' disabled' if page <= 1 }}" href="?{{ pq }}page=1" title="First page">{{ icon('first', 16) }}</a>
+  <a class="pg-btn{{ ' disabled' if page <= 1 }}" href="?{{ pq }}page={{ page - 1 }}" title="Previous page">{{ icon('prev', 16) }}</a>
+  <span class="pg-text">{{ first }} to {{ last }} of {{ '{:,}'.format(total) }}</span>
+  <a class="pg-btn{{ ' disabled' if page >= pages }}" href="?{{ pq }}page={{ page + 1 }}" title="Next page">{{ icon('next', 16) }}</a>
+  <a class="pg-btn{{ ' disabled' if page >= pages }}" href="?{{ pq }}page={{ pages }}" title="Last page">{{ icon('last', 16) }}</a>
+</div>
+{% endmacro %}

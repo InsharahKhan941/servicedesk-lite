@@ -1,0 +1,12 @@
+{% extends "console.html" if user else "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="panel record" style="max-width: 640px">
+  <div class="form-header"><div class="form-title"><span class="table-label">{{ status_code }} · {{ title }}</span></div></div>
+  <div class="form-body">
+    <p>{{ message }}</p>
+    <a class="btn btn-primary" href="{{ user.landing_url if user else '/' }}">Go to home page</a>
+    {% if request_id %}<p class="small muted mt-3 mb-0">Reference: <span class="mono">{{ request_id }}</span>. Quote this if you contact IT.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Categories & Request Types{% endblock %}
+{% macro team_select(selected, name='default_team_id', id='') %}
+<select name="{{ name }}" {% if id %}id="{{ id }}"{% endif %} aria-label="Default assignment group">
+  <option value="">-- None (unrouted: any IT agent can triage) --</option>
+  {% for t in teams if t.is_active or t.id == selected %}<option value="{{ t.id }}" {{ 'selected' if t.id == selected }}>{{ t.name }}{{ ' (inactive)' if not t.is_active }}</option>{% endfor %}
+</select>
+{% endmacro %}
+{% block content %}
+<div class="list-shell mb-3">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Categories &amp; request types</h1>
+    <span class="small muted">Incidents use categories; service requests use request types. New tickets are routed to the default assignment group.</span>
+  </div>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>Kind</th><th>Order</th><th>Name</th><th class="hide-md">Description</th><th>Default assignment group</th><th>Tickets</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for c in categories %}
+      {% if edit == c.id|string %}
+      <tr class="edit-row"><td colspan="8">
+        <form method="post" action="/admin/categories/{{ c.id }}" class="inline-edit">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <label>Order<input name="sort_order" value="{{ c.sort_order }}" inputmode="numeric" class="w-order"></label>
+          <label>Name<input name="name" value="{{ c.name }}" maxlength="100" required></label>
+          <label class="grow">Description<input name="description" value="{{ c.description or '' }}" maxlength="500"></label>
+          <label>Default group{{ team_select(c.default_team_id) }}</label>
+          <label class="check-inline"><input type="checkbox" name="is_active" {{ 'checked' if c.is_active }}> Active</label>
+          <span class="edit-actions"><button class="btn btn-primary btn-sm">Save</button><a class="btn btn-sm" href="/admin/categories">Cancel</a></span>
+        </form></td></tr>
+      {% else %}
+      <tr class="{{ 'dim' if not c.is_active }}">
+        <td class="nowrap">{% if c.kind == 'request' %}<span class="pill pill-agent">Request type</span>{% else %}<span class="pill pill-employee">Incident</span>{% endif %}</td>
+        <td class="muted">{{ c.sort_order }}</td>
+        <td class="nowrap"><b>{{ c.name }}</b></td>
+        <td class="hide-md small muted">{{ c.description or '' }}</td>
+        <td>{% set t = team_names.get(c.default_team_id) %}{% if t %}<a href="/admin/teams/{{ t.id }}">{{ t.name }}</a>{% else %}<span class="muted">— none —</span>{% endif %}</td>
+        <td class="nowrap"><a href="/admin/tickets?category={{ c.name|urlencode }}">{{ counts.get(c.id, 0) }}</a>{% if open_counts.get(c.id) %} <span class="small muted">({{ open_counts[c.id] }} open)</span>{% endif %}</td>
+        <td>{% if c.is_active %}<span class="pill pill-on">Active</span>{% else %}<span class="pill pill-off">Inactive</span>{% endif %}</td>
+        <td class="text-end"><a class="btn btn-sm" href="/admin/categories?edit={{ c.id }}">Edit</a></td>
+      </tr>
+      {% endif %}
+    {% else %}<tr class="empty-row"><td colspan="8">No categories.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<section class="widget">
+  <div class="widget-head">New category or request type</div>
+  <form method="post" action="/admin/categories" class="widget-body admin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field mandatory"><label for="c-kind">Kind</label>
+      <select id="c-kind" name="kind"><option value="incident">Incident category</option><option value="request">Service request type</option></select></div>
+    <div class="field mandatory"><label for="c-name">Name</label><input id="c-name" name="name" maxlength="100" required placeholder="e.g. Printing"></div>
+    <div class="field"><label for="c-desc">Description</label><input id="c-desc" name="description" maxlength="500" placeholder="Shown to administrators"></div>
+    <div class="field"><label for="c-team">Default group</label>{{ team_select(None, id='c-team') }}</div>
+    <div class="field"><label for="c-order">Order</label><input id="c-order" name="sort_order" value="100" inputmode="numeric" class="w-order"></div>
+    <div class="form-bottom"><button class="btn btn-primary btn-sm">Create</button>
+      <span class="small muted ms-2">Categories are never deleted. Inactive categories disappear from the new-ticket form; existing tickets keep theirs.</span></div>
+  </form>
+</section>
+{% endblock %}

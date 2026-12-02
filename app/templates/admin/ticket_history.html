@@ -1,0 +1,37 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, pager %}
+{% block title %}Ticket Field Changes{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Ticket field changes</h1>
+    <span class="small muted">Every state, assignment, priority, category and resolution change, across all tickets.</span>
+    <div class="list-header-right">{{ pager(page, pages, total, first, last, base_qs) }}</div>
+  </div>
+  <form class="filters-bar" method="get">
+    <input type="search" name="number" value="{{ f.number or '' }}" placeholder="Ticket number" aria-label="Ticket number">
+    <select name="field" aria-label="Field"><option value="">Any field</option>
+      {% for k, label in fields %}<option value="{{ k }}" {{ 'selected' if f.field == k }}>{{ label }}</option>{% endfor %}</select>
+    <input type="search" name="who" value="{{ f.who or '' }}" placeholder="Changed by" aria-label="Changed by">
+    <label class="small">From <input type="date" name="date_from" value="{{ f.date_from or '' }}"></label>
+    <label class="small">To <input type="date" name="date_to" value="{{ f.date_to or '' }}"></label>
+    <button class="btn btn-sm">Search</button><a class="btn btn-sm" href="/admin/ticket-history">Clear</a>
+  </form>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>When</th><th>Ticket</th><th>Change</th><th class="hide-sm">Changed by</th><th class="hide-md">Request ID</th></tr></thead>
+    <tbody>
+    {% for h, number, u in rows %}
+      <tr><td class="nowrap muted">{{ h.created_at|localtime }}</td>
+        <td class="nowrap"><a class="rec-link" href="/admin/tickets/{{ number }}">{{ number }}</a></td>
+        <td class="desc-cell">{{ history_text(h) }}</td>
+        <td class="hide-sm">{{ u.display_name if u else 'System' }}</td>
+        <td class="hide-md mono small muted">{{ (h.request_id or '')[:12] }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="5">No matching changes.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="list-footer"><span class="small muted">{{ total }} record(s) · append-only · comments and work notes are on each ticket</span>{{ pager(page, pages, total, first, last, base_qs) }}</div>
+</div>
+{% endblock %}

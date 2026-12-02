@@ -1,0 +1,76 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_ticket.html" import process_flow, resolution_box, activity_stream, attachments_list with context %}
+{% block title %}{{ ticket.number }}{% endblock %}
+{% block content %}
+<div class="record">
+  <div class="form-header">
+    <a class="hdr-btn" href="{{ list_url }}" title="Back to the list">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">{{ 'Incident' if ticket.type == 'incident' else 'Service request' }}</span>
+      <span class="record-number">{{ ticket.number }}</span></div>
+    <a class="hdr-btn clip-count" href="#attachments" title="Attachments">{{ icon('clip', 16) }}<span>{{ attachments|length }}</span></a>
+    <div class="form-actions">
+      {% if ticket.status == 'resolved' and can_close %}
+        <form method="post" action="{{ base }}/close" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ ticket.version }}">
+          <button class="btn btn-success">Confirm fixed &amp; close</button></form>
+      {% elif ticket.status == 'new' and can_close %}
+        <form method="post" action="{{ base }}/close" class="inline-form" data-confirm="Cancel {{ ticket.number }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ ticket.version }}">
+          <button class="btn">Cancel request</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  {% if engineer_url %}<div class="flash flash-info inline-flash"><span>You are viewing this ticket as its requester (public comments only). You also work on it as an engineer: <a href="{{ engineer_url }}">open the engineer view</a>.</span></div>
+  {% elif list_url == '/agent/raised' %}<div class="flash flash-info inline-flash"><span>You raised this ticket. You can follow it and add public comments; the receiving team handles assignment and state.</span></div>{% endif %}
+  {% if ticket.status == 'resolved' and can_close %}
+    <div class="flash flash-info inline-flash"><span>IT has resolved this ticket. If it works, click <b>Confirm fixed &amp; close</b>. If not, use <b>Reopen</b> below and tell us what is still wrong.</span></div>
+  {% elif ticket.status == 'resolved' %}
+    <div class="flash flash-info inline-flash"><span>IT has resolved this ticket. {{ ticket.requester.display_name }} confirms the fix or reopens it.</span></div>
+  {% endif %}
+  {{ process_flow(ticket) }}
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field"><label>Number</label><input value="{{ ticket.number }}" readonly></div>
+        <div class="field"><label>{{ 'Request type' if ticket.category.kind == 'request' else 'Category' }}</label><input value="{{ ticket.category.name }}" readonly></div>
+        {% if ticket.created_by_id != ticket.requester_id %}<div class="field"><label>Logged by</label><input value="{{ ticket.created_by.display_name }} (IT)" readonly></div>{% endif %}
+        <div class="field"><label>Opened</label><input value="{{ ticket.created_at|localtime }}" readonly></div>
+      </div>
+      <div class="fcol">
+        <div class="field"><label>State</label><input value="{{ STATUS_LABELS[ticket.status] }}" readonly class="status-{{ ticket.status }}"></div>
+        <div class="field"><label>Priority</label><input value="{{ PRIORITY_LABELS[ticket.priority] }}" readonly></div>
+        <div class="field"><label>Handled by</label><input value="{{ (ticket.assignee.display_name ~ ' · ') if ticket.assignee }}{{ ticket.assignment_group.name if ticket.assignment_group else 'Service desk (not yet assigned)' }}" readonly></div>
+      </div>
+    </div>
+    {% set is_request = ticket.type == 'request' %}
+    <div class="field wide"><label>{{ 'Requested item or service' if is_request else 'Short description' }}</label><input value="{{ ticket.title }}" readonly></div>
+    {% if is_request and ticket.required_by %}<div class="field wide"><label>Required by</label><input value="{{ ticket.required_by.strftime('%Y-%m-%d') }}" readonly class="w-date"></div>{% endif %}
+    <div class="field wide"><label>{{ 'Business justification' if is_request else 'Description' }}</label><div class="readonly-area">{{ ticket.description }}</div></div>
+    {% if ticket.resolution_code %}<div class="field wide"><label>Resolution</label><div>{{ resolution_box(ticket) }}</div></div>{% endif %}
+
+    {% if can_reopen %}
+    <div class="section-title">Not fixed?</div>
+    <form method="post" action="{{ base }}/reopen" class="journal">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="version" value="{{ ticket.version }}">
+      <textarea name="reason" rows="2" required placeholder="Tell IT what is still not working">{{ reopen_draft or '' }}</textarea>
+      <div class="journal-actions"><button class="btn btn-sm">Reopen ticket</button></div>
+    </form>
+    {% endif %}
+
+    <div class="section-title">Activity</div>
+    {% if ticket.status != 'closed' %}
+    <form method="post" action="{{ base }}/comment" class="journal">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <textarea name="body" rows="3" required placeholder="Add a comment for the service desk">{{ draft or '' }}</textarea>
+      <div class="journal-actions"><button class="btn btn-primary btn-sm">Post comment</button></div>
+    </form>
+    {% else %}
+      <p class="small muted journal">This ticket is closed. If the problem comes back, raise a new ticket.</p>
+    {% endif %}
+    {{ activity_stream(activity, True) }}
+  </div>
+</div>
+{{ attachments_list(attachments, ticket, base ~ "/attachments", can_attach) }}
+{% endblock %}

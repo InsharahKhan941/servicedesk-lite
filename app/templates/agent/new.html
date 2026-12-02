@@ -1,0 +1,62 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_forms.html" import priority_select, category_select, incident_fields, request_fields, attachments_field with context %}
+{% set is_request = type == 'request' %}
+{% block title %}{{ 'New Service Request' if is_request else 'New Incident' }}{% endblock %}
+{% block content %}
+<form method="post" action="/agent/new" class="record" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="type" value="{{ type }}">
+  <div class="form-header">
+    <a class="hdr-btn" href="/agent" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">{{ 'Service request' if is_request else 'Incident' }} (IT)</span>
+      <span class="record-number">New record · {{ 'REQ' if is_request else 'INC' }} number on create</span></div>
+    <div class="form-actions"><a class="btn" href="/agent">Cancel</a>
+      <button class="btn btn-primary">{{ 'Create request' if is_request else 'Create incident' }}</button></div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  <div class="type-switch">
+    <a href="/agent/new?type=incident" class="type-card{{ ' on' if not is_request }}"><b>Incident</b><span>Something is broken for the requester.</span></a>
+    <a href="/agent/new?type=request" class="type-card{{ ' on' if is_request }}"><b>Service request</b><span>Software, access, equipment or a shared folder.</span></a>
+  </div>
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field mandatory"><label for="f-for">Requested for</label>
+          <select id="f-for" name="requester_id" required>
+            <option value="self" {{ 'selected' if form.requester_id in (None, '', 'self') }}>Myself ({{ user.user.display_name }})</option>
+            {% for u in requesters %}<option value="{{ u.id }}" {{ 'selected' if form.requester_id == u.id|string }}>{{ u.display_name }}{{ ' · ' ~ u.department if u.department }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label>Created by</label><input value="{{ user.user.display_name }} (you)" readonly></div>
+        <div class="field mandatory"><label for="f-channel">Contact channel</label>
+          <select id="f-channel" name="channel" required>
+            <option value="">-- How did the request reach IT? --</option>
+            {% for k, label in channels.items() %}<option value="{{ k }}" {{ 'selected' if form.channel == k }}>{{ label }}</option>{% endfor %}
+          </select></div>
+      </div>
+      <div class="fcol">
+        {% if is_request %}{{ category_select(form.category_id, 'Request type', 'Select request type') }}
+        {% else %}{{ category_select(form.category_id, 'Category', 'Select incident category') }}{% endif %}
+        {{ priority_select(form.priority) }}
+        <div class="field"><label for="f-group">Assignment group</label>
+          <select id="f-group" name="group_id" data-group-select>
+            <option value="none" {{ 'selected' if not form.group_id or form.group_id == 'none' }}>-- Category default --</option>
+            {% for g in teams %}<option value="{{ g.id }}" {{ 'selected' if form.group_id == g.id|string }}>{{ g.name }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label for="f-assignee">Assigned to</label>
+          <select id="f-assignee" name="assignee_id" data-assignee-select>
+            <option value="none" data-team="*">-- Nobody yet --</option>
+            {% for g in teams %}{% for e in engineers.get(g.id, []) %}
+              <option value="{{ e.id }}" data-team="{{ g.id }}" {{ 'selected' if form.assignee_id == e.id|string and form.group_id == g.id|string }}>{{ e.display_name }}{{ ' (me)' if e.id == user.id }}</option>
+            {% endfor %}{% endfor %}
+          </select></div>
+      </div>
+    </div>
+    {% if is_request %}{{ request_fields(form) }}{% else %}{{ incident_fields(form) }}{% endif %}
+    {{ attachments_field() }}
+    <div class="form-bottom"><button class="btn btn-primary" data-upload-button>{{ 'Create request' if is_request else 'Create incident' }}</button>
+      <a class="btn ms-2" href="/agent">Cancel</a>
+      <span class="small muted ms-2">Priority is the requester's choice. The first assignment is optional; engineers must belong to the chosen group.</span></div>
+  </div>
+</form>
+{% endblock %}

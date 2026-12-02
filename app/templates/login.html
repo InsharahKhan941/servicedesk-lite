@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="login-card">
+  <div class="login-brand"><span class="brand-mark">SD</span><span class="brand-word dark">ServiceDesk <b>Lite</b></span></div>
+  {% if site_name %}<div class="login-site login-site-{{ app_mode }}">{{ site_name }}</div>{% endif %}
+  {% if error %}<div class="flash flash-error" role="alert"><span>{{ error }}</span></div>{% endif %}
+
+  {% if ldap_enabled %}
+  <form method="post" action="/login" class="login-form" autocomplete="on">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <label for="username">User name</label>
+    <input id="username" name="username" value="{{ username or '' }}" required autofocus autocomplete="username"
+           placeholder="ali.khan or ali.khan@{{ domain }}" maxlength="256">
+    <label for="password">Password</label>
+    <input id="password" type="password" name="password" required autocomplete="current-password" maxlength="512">
+    <button class="btn btn-primary btn-block">Log in</button>
+    <p class="login-foot small muted">Sign in with your {{ domain }} account. Your password is checked by the company
+      directory over an encrypted connection and is never stored by this application.</p>
+  </form>
+  {% endif %}
+
+  {% if dev_users %}
+  <form method="post" action="/login" class="login-form{{ ' mt-3' if ldap_enabled }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="dev-note"><b>Development sign-in.</b> Local environment only. This option cannot be enabled in production.</div>
+    <label for="dev_user_id">Sign in as</label>
+    <select id="dev_user_id" name="dev_user_id" required>
+      {% for u in dev_users %}
+        <option value="{{ u.id }}">{{ u.display_name }} ({{ u.role_codes|sort|join(', ') }})</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary btn-block">Continue</button>
+  </form>
+  {% elif not ldap_enabled %}
+  <p class="muted">No sign-in method is available. Run <code>python -m app.seed</code> to create development users.</p>
+  {% endif %}
+</div>
+<p class="login-legal">ServiceDesk Lite · {{ domain }}</p>
+{% endblock %}

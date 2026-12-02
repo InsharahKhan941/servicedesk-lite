@@ -1,0 +1,76 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Directory Synchronization{% endblock %}
+{% macro run_status(r) %}<span class="pill {{ {'success': 'pill-success', 'failed': 'pill-failure', 'blocked': 'pill-denied'}[r.status] }}">{{ r.status }}</span>{% endmacro %}
+{% block content %}
+<div class="page-bar"><h1>Directory synchronization</h1>
+  <form method="post" action="/admin/directory-sync/run" class="inline-form dsync-now">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="small muted" title="Only needed when a previous run was blocked because many users would lose access">
+      <input type="checkbox" name="confirm_large_removal" value="yes"> Confirm a large removal</label>
+    <button class="btn btn-primary btn-sm" {{ 'disabled' if not sync_enabled or running }}
+      title="{{ 'Read every member of the SDL groups from AD now' if sync_enabled else 'Set LDAP_BIND_USER and LDAP_BIND_PASSWORD to enable' }}">Sync Now</button>
+  </form>
+</div>
+{% if not sync_enabled %}<div class="flash flash-warning inline-flash"><span>The read-only service account is not configured (LDAP_BIND_USER / LDAP_BIND_PASSWORD), so synchronization is off. Users are still created at their first sign-in.</span></div>{% endif %}
+{% if running %}<div class="flash flash-info inline-flash"><span>A synchronization is running now. Refresh this page in a moment.</span></div>{% endif %}
+
+<section class="scorecards mb-3">
+  <div class="score {{ 'score-alert' if last and last.status != 'success' }}">
+    <span class="score-num small-num">{{ last_success.finished_at|localtime('%Y-%m-%d %H:%M') if last_success else 'never' }}</span>
+    <span class="score-label">Last successful synchronization</span></div>
+  <div class="score"><span class="score-num small-num">{% if last %}{{ run_status(last) }}{% else %}—{% endif %}</span>
+    <span class="score-label">Last run{{ ' · ' ~ last.started_at|localtime('%H:%M') if last }}</span></div>
+  <div class="score"><span class="score-num small-num">{% if not sync.auto_enabled %}off{% elif next_due %}{{ next_due|localtime('%Y-%m-%d %H:%M') }}{% endif %}</span>
+    <span class="score-label">Next automatic run</span></div>
+  <div class="score"><span class="score-num">{{ last_success.scanned if last_success else 0 }}</span>
+    <span class="score-label">Users in SDL groups (last success)</span></div>
+</section>
+
+<div class="widgets">
+<section class="widget">
+  <div class="widget-head">Automatic synchronization</div>
+  <div class="widget-body">
+    <form method="post" action="/admin/directory-sync/settings" class="dsync-settings">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="check"><input type="checkbox" name="auto_enabled" {{ 'checked' if sync.auto_enabled }}> Run automatically</label>
+      <label for="ds-int">Every</label>
+      <input id="ds-int" name="interval_minutes" type="number" min="{{ min_interval }}" max="{{ max_interval }}" value="{{ sync.interval_minutes }}" class="w-num"> minutes
+      <button class="btn btn-sm">Save</button>
+    </form>
+    <p class="small muted mt-2 mb-0">Runs only on the internal web app{{ '' if scheduler_on else ' (disabled on this app by DIRECTORY_SYNC_SCHEDULER=off)' }}. Every worker checks once a minute; a PostgreSQL lock lets exactly one run at a time, and <b>Sync Now</b> uses the same lock.</p>
+  </div>
+</section>
+<section class="widget">
+  <div class="widget-head">What is synchronized</div>
+  <div class="widget-body">
+    <dl class="kv">
+      <dt>Groups</dt><dd>{{ groups|join(', ') }} (including nested groups, as at sign-in)</dd>
+      <dt>Identity</dt><dd>objectGUID; user name, display name, e-mail, department and job title follow AD</dd>
+      <dt>Directory</dt><dd>{{ ldap_host }} · {{ ldap_tls }} (certificate verified) · read-only account {{ bind_user or 'not configured' }} · {{ page_size }} entries per page</dd>
+      <dt>Safety</dt><dd>Nobody is disabled unless every group was read completely. A run where many active users would lose access is blocked until confirmed.</dd>
+    </dl>
+  </div>
+</section>
+</div>
+
+<section class="widget mt-3">
+  <div class="widget-head">Run history <span class="small muted">{{ total }} run(s)</span></div>
+  <table class="list-table">
+    <thead><tr><th>Started</th><th>Trigger</th><th>Result</th><th class="num">Scanned</th><th class="num">New</th><th class="num">Updated</th><th class="num">Disabled</th><th class="num">Lost roles</th><th class="num">Conflicts</th><th class="num">Errors</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr><td class="nowrap"><a href="/admin/directory-sync/runs/{{ r.id }}">{{ r.started_at|localtime('%Y-%m-%d %H:%M:%S') }}</a></td>
+        <td>{{ 'Manual · ' ~ actors[r.actor_id].username if r.trigger == 'manual' and r.actor_id in actors else r.trigger|capitalize }}</td>
+        <td>{{ run_status(r) }}</td>
+        <td class="num">{{ r.scanned }}</td><td class="num">{{ r.created or '' }}</td><td class="num">{{ r.updated or '' }}</td>
+        <td class="num">{{ r.disabled or '' }}</td><td class="num">{{ r.roles_removed or '' }}</td>
+        <td class="num {{ 'text-danger' if r.conflicts }}">{{ r.conflicts or '' }}</td><td class="num {{ 'text-danger' if r.errors }}">{{ r.errors or '' }}</td>
+        <td class="small muted">{{ (r.error_category ~ ': ' if r.error_category) ~ (r.error_message or '')|truncate(90) }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="11">No synchronization has run yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if pages > 1 %}<div class="pager">{% if page > 1 %}<a class="btn btn-sm" href="?page={{ page - 1 }}">Newer</a>{% endif %}
+    <span class="small muted">Page {{ page }} of {{ pages }}</span>{% if page < pages %}<a class="btn btn-sm" href="?page={{ page + 1 }}">Older</a>{% endif %}</div>{% endif %}
+</section>
+{% endblock %}

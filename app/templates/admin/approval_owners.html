@@ -1,0 +1,32 @@
+{% extends "console.html" %}
+{% block title %}Change Approval Owners{% endblock %}
+{% block content %}
+<div class="page-bar"><h1>Change approval owners</h1></div>
+<section class="widget mb-3">
+  <div class="widget-head">Configured approvers per team <span class="small muted">edit on the team page</span></div>
+  <table class="list-table">
+    <thead><tr><th>Team</th><th>Primary approver</th><th>Secondary approver</th><th>Policy</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for t in teams %}{% set c = configs[t.id] %}
+      <tr><td>{{ t.name }}</td><td>{{ c.primary.display_name if c else '—' }}</td><td>{{ c.secondary.display_name if c else '—' }}</td>
+        <td>Both must approve</td>
+        <td>{% if not c %}<span class="muted">Not configured</span>{% elif problems.get(t.id) %}<span class="text-danger small">{{ problems[t.id]|join(' ') }}</span>{% else %}Ready{% endif %}</td>
+        <td><a class="btn btn-sm" href="/admin/teams/{{ t.id }}#approvers">Configure</a></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="widget">
+  <div class="widget-head">Pending approvals <span class="small muted">reassign an unavailable approver from the change</span></div>
+  <table class="list-table">
+    <thead><tr><th>Change</th><th>Team</th><th>Round</th><th>Approver</th><th>Waiting since</th><th>Eligibility</th></tr></thead>
+    <tbody>
+    {% for d, r, t, problem in pending %}
+      <tr><td><a class="rec-link" href="/admin/changes/{{ t.number }}#approvals">{{ t.number }}</a></td><td>{{ t.assignment_group.name }}</td><td>{{ r.round_no }}</td>
+        <td>{{ d.approver.display_name }}</td><td class="nowrap">{{ r.submitted_at|ago }}</td>
+        <td>{% if problem %}<span class="text-danger small">{{ problem }}: reassign</span>{% else %}Eligible{% endif %}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="6">No approvals are pending.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

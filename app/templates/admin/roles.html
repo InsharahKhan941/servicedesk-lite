@@ -1,0 +1,32 @@
+{% extends "console.html" %}
+{% from "_macros.html" import role_pill %}
+{% block title %}Roles & AD Groups{% endblock %}
+{% block content %}
+<div class="page-bar"><h1>Roles and AD group mapping</h1>
+  <span class="small muted">Active Directory stays the identity source: people get roles by being members of these groups.</span></div>
+<section class="widget mb-3">
+  <div class="table-scroll">
+  <table class="list-table">
+    <thead><tr><th>Application role</th><th>Active Directory group</th><th>Users</th><th class="hide-md">Grants</th><th></th></tr></thead>
+    <tbody>
+    {% for role, n in rows %}
+      <tr><td class="nowrap">{{ role_pill(role.code) }} {{ role.name }}</td>
+        <td><form method="post" action="/admin/roles/{{ role.code }}" id="role-{{ role.code }}"
+                  data-confirm="Map {{ role.name }} to the group you entered? Members of the old group lose this role at their next sign-in, revalidation or directory synchronization.{{ ' Make sure YOU are in the new group, or you will lose administrator access.' if role.code == 'admin' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input class="cell-input mono" name="ad_group_name" value="{{ role.ad_group_name }}" maxlength="64" required style="max-width:220px" aria-label="AD group for {{ role.name }}"></form></td>
+        <td><a href="/admin/users?role={{ role.code }}">{{ n }}</a></td>
+        <td class="small hide-md">{{ {'employee': 'Employee portal: raise and follow own tickets',
+                              'agent': 'Agent workspace: all tickets, queues, work notes, assignment (plus portal)',
+                              'admin': 'Administration console (plus agent workspace and portal)'}[role.code] }}</td>
+        <td class="text-end"><button class="btn btn-sm" form="role-{{ role.code }}">Save</button></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<p class="small muted">The three roles are fixed; only the AD group behind each one can change (for example after renaming a group in Active Directory).
+  Membership is read from AD at every sign-in, by <b>directory synchronization</b>, and every AUTHZ_REVALIDATE_MINUTES while a session is active.
+  Nested groups count (a member of a group inside SDL-Agents is an IT Agent). Someone in several groups gets every matching role.
+  Every change is recorded in the audit log (<a href="/admin/audit?event=admin.role_mapping_updated">mapping changes</a>).</p>
+{% endblock %}

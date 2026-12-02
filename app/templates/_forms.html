@@ -1,0 +1,50 @@
+{# V2-2 shared form fields for the incident (A), service request (B) and IT creation (C) forms. #}
+{% from "_ticket.html" import file_picker with context %}
+
+{% macro requester_block(person) %}
+<div class="field"><label>Requested by</label><input value="{{ person.display_name }}" readonly></div>
+<div class="field"><label>Department</label><input value="{{ person.department or '—' }}" readonly></div>
+{% endmacro %}
+
+{% macro priority_select(selected, id='f-priority') %}
+<div class="field mandatory"><label for="{{ id }}">Priority</label>
+  <div class="field-stack">
+    <select id="{{ id }}" name="priority" required data-sla-select>
+      <option value="" {{ 'selected' if not selected }}>-- Select priority --</option>
+      {% for v, label in priorities %}<option value="{{ v }}" {{ 'selected' if selected == v|string }} data-sla="{{ sla_hints.get(v, 'no SLA target') }}">{{ label }}</option>{% endfor %}
+    </select>
+    <span class="small muted" data-sla-hint>Choose how urgent this is for you. The service-level target follows the priority you choose.</span>
+  </div></div>
+{% endmacro %}
+
+{% macro category_select(selected, label, placeholder, id='f-cat') %}
+<div class="field mandatory"><label for="{{ id }}">{{ label }}</label>
+  <select id="{{ id }}" name="category_id" required>
+    <option value="">{{ placeholder }}</option>
+    {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if selected == c.id|string }}>{{ c.name }}</option>{% endfor %}
+  </select></div>
+{% endmacro %}
+
+{% macro incident_fields(form) %}
+<div class="field wide mandatory"><label for="f-title">Short description</label>
+  <input id="f-title" name="title" value="{{ form.title or '' }}" maxlength="200" required placeholder="What is broken?"></div>
+<div class="field wide mandatory"><label for="f-desc">Description</label>
+  <textarea id="f-desc" name="description" rows="6" required maxlength="10000"
+            placeholder="Fault, error message, when it started, who else is affected…">{{ form.description or '' }}</textarea></div>
+{% endmacro %}
+
+{% macro request_fields(form) %}
+<div class="field wide mandatory"><label for="f-title">Requested item or service</label>
+  <input id="f-title" name="title" value="{{ form.title or '' }}" maxlength="200" required placeholder="e.g. Visio license"></div>
+<div class="field wide"><label for="f-required">Required by</label>
+  <div class="field-stack"><input id="f-required" name="required_by" type="date" value="{{ form.required_by or '' }}" class="w-date">
+    <span class="small muted">Optional.</span></div></div>
+<div class="field wide mandatory"><label for="f-desc">Business justification</label>
+  <textarea id="f-desc" name="description" rows="5" required maxlength="10000"
+            placeholder="Why do you need this? Which work does it support?">{{ form.description or '' }}</textarea></div>
+{% endmacro %}
+
+{% macro attachments_field() %}
+<div class="field wide"><label for="f-files">Attachments</label>
+  <div class="file-field">{{ file_picker('f-files') }}</div></div>
+{% endmacro %}

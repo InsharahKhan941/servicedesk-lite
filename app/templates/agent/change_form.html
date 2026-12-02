@@ -1,0 +1,71 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_forms.html" import priority_select, attachments_field with context %}
+{% set editing = t is not none %}
+{% block title %}{{ 'Edit ' ~ t.number if editing else 'New Change Request' }}{% endblock %}
+{% block content %}
+<form method="post" action="{{ '/agent/changes/' ~ t.number ~ '/edit' if editing else '/agent/changes/new' }}" class="record" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if editing %}<input type="hidden" name="version" value="{{ t.version }}">{% endif %}
+  <div class="form-header">
+    <a class="hdr-btn" href="{{ '/agent/changes/' ~ t.number if editing else '/agent/changes' }}" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">Change request</span>
+      <span class="record-number">{{ t.number if editing else 'New record · CHG number on save' }}</span></div>
+    <div class="form-actions">
+      <a class="btn" href="{{ '/agent/changes/' ~ t.number if editing else '/agent/changes' }}">Cancel</a>
+      {% if editing %}<button class="btn btn-primary">Save changes</button>
+      {% else %}<button class="btn" name="action" value="draft">Save draft</button>
+      <button class="btn btn-primary" name="action" value="submit">Submit for approval</button>{% endif %}
+    </div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  {% if editing and t.status != 'draft' %}<div class="flash flash-warning inline-flash"><span>This change is <b>{{ t.status|replace('_', ' ') }}</b>. Saving a change to any field below is a <b>material edit</b>: the current approvals stop applying, the change returns to Draft and needs a new approval round.</span></div>{% endif %}
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">
+        <div class="field"><label>Requested by</label><input value="{{ (t.requester.display_name if editing else user.user.display_name) }}" readonly></div>
+        <div class="field mandatory"><label for="c-team">Implementing team</label>
+          <select id="c-team" name="team_id" required data-approver-team>
+            <option value="">-- Select team --</option>
+            {% for g in teams %}<option value="{{ g.id }}" {{ 'selected' if form.team_id == g.id|string }}
+              data-approvers="{% if configs[g.id] %}{{ configs[g.id].primary.display_name }} and {{ configs[g.id].secondary.display_name }}{% endif %}"
+              data-problem="{{ problems[g.id]|join(' ') }}">{{ g.name }}{{ ' (my team)' if g.id in my_teams }}</option>{% endfor %}
+          </select></div>
+        <div class="field mandatory"><label for="c-system">Affected system / service</label>
+          <input id="c-system" name="affected_system" value="{{ form.affected_system or '' }}" maxlength="200" required placeholder="e.g. pfSense firewall FW01"></div>
+      </div>
+      <div class="fcol">
+        <div class="field mandatory"><label for="c-risk">Risk</label>
+          <select id="c-risk" name="risk" required><option value="">-- Select risk --</option>
+            {% for k, label in risks.items() %}<option value="{{ k }}" {{ 'selected' if form.risk == k }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field mandatory"><label for="c-prio">Priority</label>
+          <select id="c-prio" name="priority" required><option value="">-- Select priority --</option>
+            {% for v, label in priorities %}<option value="{{ v }}" {{ 'selected' if form.priority == v|string }}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field mandatory"><label for="c-start">Planned start</label>
+          <input id="c-start" type="datetime-local" name="planned_start" value="{{ form.planned_start or '' }}" required class="w-date"></div>
+        <div class="field mandatory"><label for="c-end">Planned end</label>
+          <div class="field-stack"><input id="c-end" type="datetime-local" name="planned_end" value="{{ form.planned_end or '' }}" required class="w-date">
+            <span class="small muted">Must be after the planned start.</span></div></div>
+      </div>
+    </div>
+    <div class="field wide mandatory"><label for="c-title">Short description</label>
+      <input id="c-title" name="title" value="{{ form.title or '' }}" maxlength="200" required placeholder="What will change?"></div>
+    <div class="field wide mandatory"><label for="c-desc">Description / business justification</label>
+      <textarea id="c-desc" name="description" rows="4" required maxlength="10000" placeholder="Scope and reason for the change">{{ form.description or '' }}</textarea></div>
+    <div class="field wide mandatory"><label for="c-impl">Implementation plan</label>
+      <textarea id="c-impl" name="implementation_plan" rows="4" required maxlength="10000" placeholder="Steps, in order">{{ form.implementation_plan or '' }}</textarea></div>
+    <div class="field wide mandatory"><label for="c-back">Backout plan</label>
+      <textarea id="c-back" name="backout_plan" rows="3" required maxlength="10000" placeholder="How to reverse the change">{{ form.backout_plan or '' }}</textarea></div>
+    <div class="field wide mandatory"><label for="c-test">Test and validation plan</label>
+      <textarea id="c-test" name="test_plan" rows="3" required maxlength="10000" placeholder="How you will verify it worked">{{ form.test_plan or '' }}</textarea></div>
+    {% if not editing %}{{ attachments_field() }}{% endif %}
+    <div class="field wide"><label>Required approvals</label>
+      <div class="approver-preview" data-approver-preview><span class="muted">Choose the implementing team to see its two approvers.</span></div></div>
+    <div class="form-bottom">
+      {% if editing %}<button class="btn btn-primary">Save changes</button>
+      {% else %}<button class="btn" name="action" value="draft" data-upload-button>Save draft</button>
+      <button class="btn btn-primary ms-2" name="action" value="submit" data-upload-button>Submit for approval</button>{% endif %}
+      <span class="small muted ms-2">Both configured approvers of the implementing team must approve. Changes have no incident SLA.</span></div>
+  </div>
+</form>
+{% endblock %}

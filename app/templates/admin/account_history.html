@@ -1,0 +1,37 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, pager %}
+{% block title %}Account History{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Account history</h1>
+    <span class="small muted">Changes to user accounts: AD attributes, enabled state, roles, team membership, sessions.</span>
+    <div class="list-header-right">{{ pager(page, pages, total, first, last, base_qs) }}</div>
+  </div>
+  <form class="filters-bar" method="get">
+    <input type="search" name="who" value="{{ f.who or '' }}" placeholder="User name or display name" aria-label="User">
+    <select name="field" aria-label="Field"><option value="">Any field</option>
+      {% for x in fields %}<option {{ 'selected' if f.field == x }}>{{ x }}</option>{% endfor %}</select>
+    <select name="source" aria-label="Source"><option value="">Any source</option>
+      {% for x in sources %}<option {{ 'selected' if f.source == x }}>{{ x }}</option>{% endfor %}</select>
+    <label class="small">From <input type="date" name="date_from" value="{{ f.date_from or '' }}"></label>
+    <label class="small">To <input type="date" name="date_to" value="{{ f.date_to or '' }}"></label>
+    <button class="btn btn-sm">Search</button><a class="btn btn-sm" href="/admin/account-history">Clear</a>
+  </form>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>When</th><th>User</th><th>Field</th><th>Change</th><th>Source</th><th class="hide-sm">By</th></tr></thead>
+    <tbody>
+    {% for h, u, actor in rows %}
+      <tr><td class="nowrap muted">{{ h.created_at|localtime }}</td>
+        <td class="nowrap"><a class="rec-link" href="/admin/users/{{ u.id }}">{{ u.display_name }}</a> <span class="muted small mono">{{ u.username }}</span></td>
+        <td>{{ h.field }}</td><td class="desc-cell">{{ h.old_value or '—' }} → {{ h.new_value or '—' }}</td>
+        <td><span class="pill pill-off">{{ h.source }}</span></td><td class="hide-sm">{{ actor.display_name if actor else 'System' }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="6">No matching history.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="list-footer"><span class="small muted">{{ total }} record(s) · append-only: entries cannot be changed or deleted</span>{{ pager(page, pages, total, first, last, base_qs) }}</div>
+</div>
+{% endblock %}

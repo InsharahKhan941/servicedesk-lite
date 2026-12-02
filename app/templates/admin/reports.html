@@ -1,0 +1,117 @@
+{% extends "console.html" %}
+{% from "_macros.html" import prio %}
+{% block title %}Reports{% endblock %}
+{% macro bar(n, max, cls='bar-agent') %}<span class="bar-track"><span class="bar {{ cls }}" style="width: {{ (n / (max or 1) * 100)|round(1) }}%"></span></span>{% endmacro %}
+{% block content %}
+<div class="page-bar"><h1>Service desk reports</h1>
+  <div class="page-bar-actions">
+    <nav class="seg" aria-label="Period">
+      {% for k, label in periods.items() %}<a href="?period={{ k }}" class="{{ 'on' if r.period == k }}">{{ label }}</a>{% endfor %}
+    </nav>
+    <a class="btn btn-sm" href="/admin/reports/tickets.csv?period={{ r.period }}">Export CSV</a>
+  </div>
+</div>
+<p class="small muted report-note">Figures cover tickets <b>raised {{ periods[r.period]|lower if r.period != 'all' else 'at any time' }}</b>. "Overdue" means open now and past its resolution target. Click a figure to open the matching ticket list (lists show all current tickets, not only this period).</p>
+
+<section class="scorecards compact mb-3">
+  <a class="score" href="/admin/tickets"><span class="score-num">{{ r.total }}</span><span class="score-label">Total tickets</span></a>
+  <a class="score score-open" href="/admin/tickets?status=open"><span class="score-num">{{ r.open }}</span><span class="score-label">Open</span></a>
+  <a class="score score-resolved" href="/admin/tickets?status=resolved"><span class="score-num">{{ r.resolved }}</span><span class="score-label">Resolved</span></a>
+  <a class="score score-closed" href="/admin/tickets?status=closed"><span class="score-num">{{ r.closed }}</span><span class="score-label">Closed</span></a>
+  <a class="score score-critical" href="/admin/tickets?sla=overdue&sort=due&dir=asc"><span class="score-num">{{ r.overdue }}</span><span class="score-label">Overdue</span></a>
+  <a class="score score-new" href="/admin/tickets?status=open&assignee=none"><span class="score-num">{{ r.unassigned_open }}</span><span class="score-label">Open, unassigned</span></a>
+  <div class="score score-mine"><span class="score-num">{{ r.sla_percent ~ '%' if r.sla_percent is not none else '—' }}</span><span class="score-label">Met SLA{% if r.sla_measured %} ({{ r.sla_met }}/{{ r.sla_measured }}){% endif %}</span></div>
+</section>
+
+<div class="widgets mb-3">
+  <section class="widget">
+    <div class="widget-head">Tickets by priority</div>
+    <div class="widget-body">
+      {% set maxp = (r.by_priority.values()|list + [1])|max %}
+      {% for pr in [1, 2, 3, 4] %}
+        <a class="bar-row" href="/admin/tickets?priority={{ pr }}">
+          <span class="bar-label">{{ PRIORITY_LABELS[pr] }}</span>{{ bar(r.by_priority.get(pr, 0), maxp, 'bar-' ~ ['critical','high','medium','low'][pr-1]) }}
+          <span class="bar-num">{{ r.by_priority.get(pr, 0) }}</span></a>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="widget">
+    <div class="widget-head">Tickets by state</div>
+    <div class="widget-body">
+      {% set maxs = (r.by_status.values()|list + [1])|max %}
+      {% for s, label in STATUS_LABELS.items() %}
+        <a class="bar-row" href="/admin/tickets?status={{ s }}">
+          <span class="bar-label"><span class="state status-{{ s }}"><span class="dot"></span>{{ label }}</span></span>{{ bar(r.by_status.get(s, 0), maxs) }}
+          <span class="bar-num">{{ r.by_status.get(s, 0) }}</span></a>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="widgets mb-3">
+  <section class="widget">
+    <div class="widget-head">Tickets by category</div>
+    <div class="table-scroll"><table class="list-table chart-table">
+      <thead><tr><th>Category</th><th class="w-bar"></th><th class="num">Total</th><th class="num">Open</th></tr></thead>
+      <tbody>
+      {% set maxc = (r.by_category|map(attribute=1)|list + [1])|max %}
+      {% for name, total, open in r.by_category %}
+        <tr><td><a href="/admin/tickets?category={{ name|urlencode }}">{{ name }}</a></td><td class="w-bar">{{ bar(total, maxc) }}</td>
+          <td class="num">{{ total }}</td><td class="num"><a href="/admin/tickets?status=open&category={{ name|urlencode }}">{{ open }}</a></td></tr>
+      {% else %}<tr class="empty-row"><td colspan="4">No tickets in this period.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  <section class="widget">
+    <div class="widget-head">Tickets by assignment group</div>
+    <div class="table-scroll"><table class="list-table chart-table">
+      <thead><tr><th>Group</th><th class="w-bar"></th><th class="num">Total</th><th class="num">Open</th><th class="num">Overdue</th></tr></thead>
+      <tbody>
+      {% set maxg = (r.by_group|map(attribute=1)|list + [1])|max %}
+      {% for name, total, open, od in r.by_group %}
+        {% set g = name|urlencode if name else 'none' %}
+        <tr><td><a href="/admin/tickets?group={{ g }}">{{ name or '(no group)' }}</a></td><td class="w-bar">{{ bar(total, maxg) }}</td>
+          <td class="num">{{ total }}</td><td class="num"><a href="/admin/tickets?status=open&group={{ g }}">{{ open }}</a></td>
+          <td class="num">{% if od %}<a class="sla-breached-text" href="/admin/tickets?sla=overdue&group={{ g }}">{{ od }}</a>{% else %}<span class="muted">0</span>{% endif %}</td></tr>
+      {% else %}<tr class="empty-row"><td colspan="5">No tickets in this period.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="widget mb-3">
+  <div class="widget-head">Engineer workload</div>
+  <div class="table-scroll">
+  <table class="list-table chart-table">
+    <thead><tr><th>Engineer</th><th class="w-bar">Open work</th><th class="num">Open</th><th class="num">Overdue</th><th class="num">Resolved / closed</th><th class="num hide-sm">Avg. time to resolve</th></tr></thead>
+    <tbody>
+    {% set maxe = (r.engineers|map(attribute='open')|list + [1])|max %}
+    {% for e in r.engineers %}
+      <tr><td class="nowrap"><span class="avatar xs">{{ e.user.display_name|initials }}</span> <a href="/admin/users/{{ e.user.id }}">{{ e.user.display_name }}</a></td>
+        <td class="w-bar">{{ bar(e.open, maxe, 'bar-high' if e.overdue else 'bar-agent') }}</td>
+        <td class="num"><a href="/admin/tickets?status=open&assignee={{ e.user.username|urlencode }}">{{ e.open }}</a></td>
+        <td class="num">{% if e.overdue %}<a class="sla-breached-text" href="/admin/tickets?sla=overdue&assignee={{ e.user.username|urlencode }}">{{ e.overdue }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+        <td class="num">{{ e.resolved }}</td>
+        <td class="num hide-sm">{% if e.avg_hours is not none %}{{ '%.1f'|format(e.avg_hours) if e.avg_hours < 48 else '%.1f d'|format(e.avg_hours / 24) }}{{ ' h' if e.avg_hours < 48 }}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="6">No engineers yet: add IT staff to a team under Teams &amp; Members.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="widget">
+  <div class="widget-head">Overdue tickets ({{ r.overdue }}) <a href="/admin/tickets?sla=overdue&sort=due&dir=asc">Open full list</a></div>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th class="hide-sm">Assignment group</th><th class="hide-sm">Assigned to</th><th>Resolve by</th></tr></thead>
+    <tbody>
+    {% for t in r.overdue_tickets %}
+      <tr><td class="nowrap"><a class="rec-link" href="/admin/tickets/{{ t.number }}">{{ t.number }}</a></td><td class="desc-cell">{{ t.title }}</td>
+        <td class="nowrap">{{ prio(t.priority) }}</td><td class="hide-sm">{{ t.assignment_group.name if t.assignment_group else '' }}</td>
+        <td class="hide-sm">{{ t.assignee.display_name if t.assignee else '' }}</td><td class="nowrap sla-breached-text">{{ t.resolution_due_at|localtime('%d %b %H:%M') }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="6">Nothing is overdue.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

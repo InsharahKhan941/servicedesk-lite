@@ -1,0 +1,46 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Synchronization run{% endblock %}
+{% macro people(key, title, empty, cols) %}
+<section class="widget mt-3" id="{{ key }}">
+  <div class="widget-head">{{ title }} <span class="small muted">{{ (d.get(key) or [])|length }}{% if d.truncated and d.truncated.get(key) %} (+{{ d.truncated[key] }} not listed){% endif %}</span></div>
+  <table class="list-table">
+    <thead><tr>{% for c in cols %}<th>{{ c[1] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in d.get(key) or [] %}
+      <tr>{% for c in cols %}{% set v = row.get(c[0]) %}<td class="{{ 'text-danger' if c[0] == 'open_assigned' and v }}">{% if v is iterable and v is not string %}{{ v|join(', ') }}{% elif c[0] == 'open_assigned' %}{{ v ~ ' open ticket(s) assigned' if v else '—' }}{% else %}{{ v if v is not none else '—' }}{% endif %}</td>{% endfor %}</tr>
+    {% else %}<tr class="empty-row"><td colspan="{{ cols|length }}">{{ empty }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endmacro %}
+{% block content %}
+<div class="record">
+  <div class="form-header">
+    <a class="hdr-btn" href="/admin/directory-sync" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">Directory synchronization run</span><span class="record-number">{{ run.started_at|localtime('%Y-%m-%d %H:%M:%S') }}</span></div>
+  </div>
+  <div class="form-body">
+    <dl class="kv">
+      <dt>Result</dt><dd><span class="pill {{ {'success': 'pill-success', 'failed': 'pill-failure', 'blocked': 'pill-denied'}[run.status] }}">{{ run.status }}</span>
+        {% if run.status == 'success' %} complete scan, changes applied{% elif run.status == 'failed' %} nothing was changed{% else %} nothing was changed (safety check){% endif %}</dd>
+      <dt>Trigger</dt><dd>{{ run.trigger|capitalize }}{{ ' by ' ~ actor.display_name ~ ' (' ~ actor.username ~ ')' if actor }}{{ ' · large removal confirmed' if d.large_removal_confirmed }}</dd>
+      <dt>Duration</dt><dd>{{ run.started_at|localtime('%H:%M:%S') }} – {{ run.finished_at|localtime('%H:%M:%S') }}{{ ' (' ~ d.seconds ~ ' s)' if d.seconds is defined }}</dd>
+      {% if d.groups %}<dt>Groups read</dt><dd>{% for g, n in d.groups.items() %}{{ g }}: {{ n }}{{ ', ' if not loop.last }}{% endfor %} · {{ d.pages }} page(s)</dd>{% endif %}
+      <dt>Totals</dt><dd>{{ run.scanned }} scanned · {{ run.created }} new · {{ run.updated }} updated · {{ run.disabled }} disabled · {{ run.roles_removed }} lost roles · {{ run.conflicts }} conflicts · {{ run.errors }} errors</dd>
+      {% if run.error_category or run.error_message %}<dt>Error</dt><dd class="text-danger">{{ run.error_category or '' }}{{ ': ' if run.error_category and run.error_message }}{{ run.error_message or '' }}</dd>{% endif %}
+      {% if d.guard %}<dt>Safety check</dt><dd>{{ d.guard.losing_access }} of {{ d.guard.active }} active users would have lost access.</dd>{% endif %}
+    </dl>
+    {% if run.status == 'success' %}<p class="small muted mb-0">Each change is also in <a href="/admin/account-history">Account History</a> (source <code>ad_sync</code>, request id <code>dirsync-{{ run.id.hex[:20] }}</code>).</p>
+    {% else %}<p class="small muted mb-0">No user, role or account history was changed by this run. The next run (automatic or <b>Sync Now</b>) tries again.</p>{% endif %}
+  </div>
+</div>
+{% if run.status == 'success' %}
+{{ people('created', 'Newly discovered users', 'No new users.', [('username', 'User name'), ('display_name', 'Name'), ('department', 'Department'), ('roles', 'Role')]) }}
+{{ people('updated', 'Updated users', 'No attribute changes.', [('username', 'User name'), ('fields', 'Changed')]) }}
+{{ people('disabled', 'Disabled users', 'Nobody was disabled.', [('username', 'User name'), ('reason', 'Reason'), ('open_assigned', 'Open work')]) }}
+{{ people('roles_removed', 'Group membership removed or changed', 'No role changes.', [('username', 'User name'), ('reason', 'Reason'), ('roles', 'Roles now'), ('open_assigned', 'Open work')]) }}
+{{ people('conflicts', 'Conflicting SDL memberships (refused at sign-in until AD is fixed)', 'No conflicts.', [('username', 'User name'), ('groups', 'Groups')]) }}
+{% endif %}
+{% if d.skipped_disabled %}{{ people('skipped_disabled', 'Disabled AD accounts in SDL groups (not created)', '', [('username', 'User name'), ('display_name', 'Name')]) }}{% endif %}
+{% endblock %}

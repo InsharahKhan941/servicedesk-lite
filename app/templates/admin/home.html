@@ -1,0 +1,39 @@
+{% extends "console.html" %}
+{% block title %}Administration{% endblock %}
+{% block content %}
+<div class="dash">
+  <div class="dash-head"><h1>Administration</h1>
+    <span class="small muted">Directory sync: {% if last_sync %}last successful {{ last_sync.finished_at|localtime('%Y-%m-%d %H:%M') }}{% else %}never{% endif %}{% if last_run and last_run.status != 'success' %} · <span class="text-danger">last run {{ last_run.status }}</span>{% endif %} · <a href="/admin/directory-sync">Directory Synchronization</a></span></div>
+  <section class="kpis">
+    <a class="kpi" href="/admin/tickets?type=incident&status=open"><span class="kpi-num">{{ kpis.incidents }}</span><span class="kpi-label">Open incidents</span></a>
+    <a class="kpi" href="/admin/tickets?type=request&status=open"><span class="kpi-num">{{ kpis.requests }}</span><span class="kpi-label">Open service requests</span></a>
+    <a class="kpi" href="/admin/changes?view=active"><span class="kpi-num">{{ kpis.changes }}</span><span class="kpi-label">Active changes</span></a>
+    <a class="kpi" href="/admin/approval-owners"><span class="kpi-num">{{ kpis.approvals }}</span><span class="kpi-label">Pending approvals</span></a>
+    <a class="kpi {{ 'kpi-alert' if kpis.overdue }}" href="/admin/tickets?sla=overdue&sort=due&dir=asc"><span class="kpi-num">{{ kpis.overdue }}</span><span class="kpi-label">Overdue tickets</span></a>
+    <a class="kpi" href="/admin/users?state=enabled"><span class="kpi-num">{{ kpis.users }}</span><span class="kpi-label">Active users</span></a>
+  </section>
+  <div class="dash-cols">
+    <section class="panel">
+      <h2 class="panel-title">Open and closed</h2>
+      <table class="mini-table">
+        <thead><tr><th></th><th class="num">Open</th><th class="num">Resolved</th><th class="num">Closed</th></tr></thead>
+        <tbody>
+        {% for label, kind, open_n, resolved_n, closed_n in overview %}
+          <tr><td>{{ label }}</td>
+            <td class="num"><a href="{{ '/admin/changes?view=active' if kind == 'change' else '/admin/tickets?type=' ~ kind ~ '&status=open' }}">{{ open_n }}</a></td>
+            <td class="num">{% if resolved_n is none %}<span class="muted">—</span>{% else %}<a href="/admin/tickets?type={{ kind }}&status=resolved">{{ resolved_n }}</a>{% endif %}</td>
+            <td class="num"><a href="{{ '/admin/changes?status=closed' if kind == 'change' else '/admin/tickets?type=' ~ kind ~ '&status=closed' }}">{{ closed_n }}</a></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="panel-note">Changes: open means not yet closed or cancelled; they have no resolved state.</p>
+    </section>
+    <section class="panel">
+      <h2 class="panel-title">Service health <a href="/admin/health">Details</a></h2>
+      <ul class="health">
+        {% for h in health %}<li><span class="hdot hdot-{{ h.state }}" aria-hidden="true"></span><b>{{ h.name }}</b><span class="muted">{{ h.detail }}</span></li>{% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+{% endblock %}

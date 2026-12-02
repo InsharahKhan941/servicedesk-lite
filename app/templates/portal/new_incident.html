@@ -1,0 +1,34 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% from "_forms.html" import requester_block, priority_select, category_select, incident_fields, attachments_field with context %}
+{% block title %}Report an Incident{% endblock %}
+{% block content %}
+<form method="post" action="/portal/new" class="record" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="type" value="incident">
+  <div class="form-header">
+    <a class="hdr-btn" href="/portal" title="Back">{{ icon('back', 20) }}</a>
+    <div class="form-title"><span class="table-label">Report an incident</span><span class="record-number">New record · INC number on submit</span></div>
+    <div class="form-actions"><a class="btn" href="/portal">Cancel</a><button class="btn btn-primary">Submit incident</button></div>
+  </div>
+  {% if error %}<div class="flash flash-error inline-flash" role="alert"><span>{{ error }}</span></div>{% endif %}
+  <div class="type-switch">
+    <a href="/portal/new?type=incident" class="type-card on"><b>Something is broken</b><span>Report an incident: an error, outage or something that stopped working.</span></a>
+    <a href="/portal/new?type=request" class="type-card"><b>I need something</b><span>Raise a service request: software, access, equipment or a shared folder.</span></a>
+  </div>
+  <div class="form-body">
+    <div class="form-grid">
+      <div class="fcol">{{ requester_block(user.user) }}</div>
+      <div class="fcol">
+        {{ category_select(form.category_id, 'Category', 'Select incident category') }}
+        {{ priority_select(form.priority) }}
+      </div>
+    </div>
+    {{ incident_fields(form) }}
+    {{ attachments_field() }}
+    <div class="form-bottom"><button class="btn btn-primary" data-upload-button>Submit incident</button>
+      <a class="btn ms-2" href="/portal">Cancel</a>
+      <span class="small muted ms-2">The service desk is notified straight away.</span></div>
+  </div>
+</form>
+{% endblock %}

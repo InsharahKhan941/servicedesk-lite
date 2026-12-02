@@ -1,0 +1,43 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}Teams & Members{% endblock %}
+{% block content %}
+<div class="list-shell mb-3">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Assignment groups</h1>
+    <nav class="seg" aria-label="Show">
+      <a href="/admin/teams" class="{{ 'on' if show != 'all' }}">Active</a>
+      <a href="/admin/teams?show=all" class="{{ 'on' if show == 'all' }}">All{% if inactive %} ({{ inactive }} inactive){% endif %}</a>
+    </nav>
+  </div>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>Name</th><th class="hide-md">Description</th><th>Members</th><th>Open tickets</th><th>Overdue</th><th class="hide-sm">Default group for</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for t in teams %}
+      <tr class="{{ 'dim' if not t.is_active }}">
+        <td class="nowrap"><a class="rec-link" href="/admin/teams/{{ t.id }}">{{ t.name }}</a></td>
+        <td class="hide-md small muted">{{ t.description or '' }}</td>
+        <td>{% set n = member_counts.get(t.id, 0) %}{% if n %}{{ n }}{% else %}<span class="pill pill-warn">none</span>{% endif %}</td>
+        <td><a href="/admin/tickets?status=open&group={{ t.name|urlencode }}">{{ open_counts.get(t.id, 0) }}</a></td>
+        <td>{% set od = overdue_counts.get(t.id, 0) %}{% if od %}<a class="sla-breached-text" href="/admin/tickets?sla=overdue&group={{ t.name|urlencode }}">{{ od }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+        <td class="hide-sm small">{{ defaults.get(t.id, [])|join(', ') }}</td>
+        <td>{% if t.is_active %}<span class="pill pill-on">Active</span>{% else %}<span class="pill pill-off">Inactive</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr class="empty-row"><td colspan="7">No assignment groups.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<section class="widget">
+  <div class="widget-head">New assignment group</div>
+  <form method="post" action="/admin/teams" class="widget-body admin-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="field mandatory"><label for="t-name">Name</label><input id="t-name" name="name" maxlength="100" required placeholder="e.g. Desktop Support"></div>
+    <div class="field"><label for="t-desc">Description</label><input id="t-desc" name="description" maxlength="500" placeholder="What this group handles"></div>
+    <div class="form-bottom"><button class="btn btn-primary btn-sm">Create group</button>
+      <span class="small muted ms-2">Groups are never deleted. Deactivate a group to retire it; old tickets keep it.</span></div>
+  </form>
+</section>
+{% endblock %}

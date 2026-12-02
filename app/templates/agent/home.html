@@ -1,0 +1,39 @@
+{% extends "console.html" %}
+{% block title %}IT Workspace{% endblock %}
+{% block content %}
+<div class="dash">
+  <div class="dash-head"><h1>IT workspace</h1>
+    <span class="small muted">{% if teams %}{{ teams|map(attribute='name')|join(', ') }}{% else %}Not in an assignment group yet. An administrator can add you under Teams &amp; Members.{% endif %}</span></div>
+  <section class="kpis">
+    <a class="kpi" href="/agent/queue/mine?status=open"><span class="kpi-num">{{ kpis.mine }}</span><span class="kpi-label">My assigned tickets</span></a>
+    <a class="kpi" href="/agent/queue/team?status=open"><span class="kpi-num">{{ kpis.team }}</span><span class="kpi-label">My team queue</span></a>
+    <a class="kpi {{ 'kpi-alert' if kpis.overdue }}" href="/agent/queue/all?sla=overdue&sort=due&dir=asc"><span class="kpi-num">{{ kpis.overdue }}</span><span class="kpi-label">Overdue in my scope</span></a>
+    <a class="kpi" href="/agent/approvals"><span class="kpi-num">{{ kpis.approvals }}</span><span class="kpi-label">My pending approvals</span></a>
+  </section>
+  <div class="dash-cols">
+    <section class="panel">
+      <h2 class="panel-title">My active assignments <a href="/agent/queue/mine?status=open">View all</a></h2>
+      <table class="mini-table">
+        <tbody>
+        {% for t in assignments %}
+          <tr><td class="nowrap"><a href="/agent/tickets/{{ t.number }}">{{ t.number }}</a></td><td>{{ t.title }}</td>
+            <td class="when">{{ STATUS_LABELS[t.status] }}</td>
+            <td class="when {{ 'text-danger' if t.resolution_due_at and t.resolution_due_at < now_utc }}">{{ 'Overdue' if t.resolution_due_at and t.resolution_due_at < now_utc else PRIORITY_LABELS[t.priority] }}</td></tr>
+        {% else %}<tr><td class="muted">Nothing is assigned to you.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section class="panel">
+      <h2 class="panel-title">Pending approvals <a href="/agent/approvals">View all</a></h2>
+      <table class="mini-table">
+        <tbody>
+        {% for dec, rnd, t in pending %}
+          <tr><td class="nowrap"><a href="/agent/changes/{{ t.number }}#approvals">{{ t.number }}</a></td><td>{{ t.title }}</td>
+            <td class="when">{{ t.assignment_group.name }}</td><td class="when">{{ rnd.submitted_at|ago }}</td></tr>
+        {% else %}<tr><td class="muted">Nothing is waiting for your approval.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+{% endblock %}

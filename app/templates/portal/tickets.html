@@ -1,0 +1,21 @@
+{% extends "console.html" %}
+{% from "_macros.html" import ticket_rows, pager, icon %}
+{% block title %}My Tickets{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">My Tickets</h1>
+    <form class="list-search" method="get">
+      <input type="hidden" name="status" value="{{ status }}">
+      <label for="q">Search</label>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Number or keywords">
+    </form>
+    <div class="list-header-right">{{ pager(page, pages, total, first, last, base_qs) }}</div>
+  </div>
+  <div class="crumb-bar"><nav class="crumbs"><a href="/portal/tickets">All</a>
+    {% if status %}<span class="sep">&gt;</span><span class="crumb-current">State {{ 'is open' if status == 'open' else '= ' ~ STATUS_LABELS.get(status, status) }}</span>{% endif %}
+    {% if q %}<span class="sep">&gt;</span><span class="crumb-current">Keywords contain '{{ q }}'</span>{% endif %}</nav></div>
+  {{ ticket_rows(tickets, '/portal/tickets', show_assignment=False) }}
+</div>
+{% endblock %}

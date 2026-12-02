@@ -1,0 +1,32 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ 'Approval History' if history else 'My Pending Approvals' }}{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">{{ 'Approval History' if history else 'My Pending Approvals' }}</h1>
+    <div class="list-header-right small muted">{{ rows|length }} {{ 'decision(s)' if history else 'awaiting your decision' }}</div>
+  </div>
+  <table class="list-table">
+    <thead><tr><th>Change</th><th>Short description</th><th>Implementing team</th><th>Round</th>
+      {% if history %}<th>Your decision</th><th>When</th><th>Comment</th><th>Change state now</th>
+      {% else %}<th>Requested by</th><th>Planned start</th><th>Submitted</th><th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for dec, rnd, t in rows %}
+      <tr><td><a class="rec-link" href="/agent/changes/{{ t.number }}#approvals">{{ t.number }}</a></td><td>{{ t.title }}</td>
+        <td>{{ t.assignment_group.name }}</td><td>{{ rnd.round_no }}</td>
+        {% if history %}
+        <td><span class="dec dec-{{ dec.status }}">{{ {'approved': 'Approved', 'rejected': 'Rejected', 'cancelled': 'Not required', 'reassigned': 'Reassigned to someone else'}[dec.status] }}</span></td>
+        <td class="nowrap">{{ dec.decided_at|localtime('%Y-%m-%d %H:%M') if dec.decided_at else '—' }}</td><td>{{ dec.comment or dec.reassign_reason or '' }}</td>
+        <td>{{ labels[t.status] }}</td>
+        {% else %}
+        <td>{{ t.requester.display_name }}</td><td class="nowrap">{{ details[t.id].planned_start|localtime('%Y-%m-%d %H:%M') }}</td>
+        <td class="nowrap muted">{{ rnd.submitted_at|ago }}</td>
+        <td>{% if problems.get(dec.id) %}<span class="small text-danger">You are no longer eligible</span>{% else %}<a class="btn btn-sm btn-primary" href="/agent/changes/{{ t.number }}#approvals">Review</a>{% endif %}</td>
+        {% endif %}</tr>
+    {% else %}<tr class="empty-row"><td colspan="8">{{ 'You have not decided on any change yet.' if history else 'Nothing is waiting for your approval.' }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

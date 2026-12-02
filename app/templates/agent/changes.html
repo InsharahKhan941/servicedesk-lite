@@ -1,0 +1,33 @@
+{% extends "console.html" %}
+{% from "_macros.html" import icon, prio %}
+{% block title %}{{ views[view] }}{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">{{ views[view] }}</h1>
+    <form class="list-search" method="get"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="status" value="{{ status }}">
+      <label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Number or keywords"></form>
+    {% if base == '/agent/changes' %}<a class="btn btn-primary btn-sm" href="/agent/changes/new">New</a>{% else %}<span class="pill pill-off">Read-only oversight</span>{% endif %}
+    <div class="list-header-right small muted">{{ rows|length }} change(s)</div>
+  </div>
+  <form class="filters-bar" method="get">
+    <input type="hidden" name="q" value="{{ q }}">
+    <select name="view" aria-label="View">{% for k, v in views.items() %}<option value="{{ k }}" {{ 'selected' if view == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="status" aria-label="State"><option value="">Any state</option>
+      {% for k, v in labels.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}</select>
+    <button class="btn btn-sm">Apply</button>
+  </form>
+  <table class="list-table">
+    <thead><tr><th>Number</th><th>Short description</th><th>State</th><th>Risk</th><th>Priority</th><th>Implementing team</th><th>Planned start</th><th>Requested by</th><th>Updated</th></tr></thead>
+    <tbody>
+    {% for t in rows %}{% set d = details.get(t.id) %}
+      <tr><td><a class="rec-link" href="{{ base }}/{{ t.number }}">{{ t.number }}</a></td><td>{{ t.title }}</td>
+        <td><span class="chg-state cs-{{ t.status }}">{{ labels[t.status] }}</span></td><td>{{ risks[d.risk] if d }}</td><td>{{ prio(t.priority) }}</td>
+        <td>{{ t.assignment_group.name if t.assignment_group }}</td><td class="nowrap">{{ d.planned_start|localtime('%Y-%m-%d %H:%M') if d }}</td>
+        <td>{{ t.requester.display_name }}</td><td class="nowrap muted">{{ t.updated_at|ago }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="9">No change requests to display.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "console.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="page-bar"><h1>Notifications</h1></div>
+<section class="widget">
+  <table class="list-table">
+    <thead><tr><th>When</th><th>Notification</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for n in notifications %}
+      <tr><td class="nowrap muted">{{ n.created_at|localtime }}</td><td><b>{{ n.title }}</b>{% if n.body %}<div class="small muted">{{ n.body }}</div>{% endif %}</td><td>{{ n.status }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="3">No notifications. Ticket updates will appear here.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% extends "console.html" %}
+{% from "_macros.html" import pager, icon, state, prio %}
+{% block title %}{{ title }}{% endblock %}
+{% macro th(col, label, cls='') -%}
+  {% set nd = 'desc' if (sort == col and dir == 'asc') else 'asc' %}
+  <th class="{{ cls }}{{ ' sorted' if sort == col }}"><a href="?{{ (filters|urlencode ~ '&') if filters }}sort={{ col }}&dir={{ nd }}">{{ icon('columns', 13) }}<span>{{ label }}</span>{% if sort == col %}<span class="sort-arrow">{{ '▲' if dir == 'asc' else '▼' }}</span>{% endif %}</a></th>
+{%- endmacro %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">{{ title }}</h1>
+    <form class="list-search" method="get">
+      {% for k, v in filters.items() if k != 'q' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+      <label for="q">Search</label>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Number or keywords">
+    </form>
+    {% if readonly %}<span class="pill pill-off">Read-only oversight</span>
+    {% else %}<a class="btn btn-primary btn-sm" href="/agent/new?type={{ 'request' if queue == 'requests' else 'incident' }}">New</a>{% endif %}
+    <div class="list-header-right">{{ pager(page, pages, total, first, last, base_qs) }}</div>
+  </div>
+  <div class="crumb-bar"><nav class="crumbs"><a href="{{ list_url }}">All</a>
+    {% if status %}<span class="sep">&gt;</span><span class="crumb-current">State {{ 'is open' if status == 'open' else '= ' ~ STATUS_LABELS.get(status, status) }}</span>{% endif %}
+    {% if priority %}<span class="sep">&gt;</span><span class="crumb-current">Priority = {{ PRIORITY_LABELS.get(priority|int, priority) }}</span>{% endif %}
+    {% if category %}<span class="sep">&gt;</span><span class="crumb-current">Category = {{ category }}</span>{% endif %}
+    {% if group %}<span class="sep">&gt;</span><span class="crumb-current">Assignment group {{ 'is empty' if group == 'none' else '= ' ~ group }}</span>{% endif %}
+    {% if sla %}<span class="sep">&gt;</span><span class="crumb-current">Past resolution SLA</span>{% endif %}
+    {% if assignee %}<span class="sep">&gt;</span><span class="crumb-current">Assigned to {{ 'is empty' if assignee == 'none' else '= ' ~ assignee }}</span>{% endif %}
+    {% if q %}<span class="sep">&gt;</span><span class="crumb-current">Keywords contain '{{ q }}'</span>{% endif %}</nav></div>
+  <form class="filters-bar" method="get">
+    <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+    <select name="status" aria-label="State"><option value="">Any state</option>
+      <option value="open" {{ 'selected' if status == 'open' }}>Open (not resolved/closed)</option>
+      {% for k, v in STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}</select>
+    <select name="priority" aria-label="Priority"><option value="">Any priority</option>
+      {% for k, v in PRIORITY_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if priority == k|string }}>{{ v }}</option>{% endfor %}</select>
+    <select name="category" aria-label="Category"><option value="">Any category</option>
+      {% for c in categories %}<option {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}</select>
+    <select name="group" aria-label="Assignment group"><option value="">Any group</option><option value="none" {{ 'selected' if group == 'none' }}>(no group)</option>
+      {% for g in groups %}<option {{ 'selected' if group == g }}>{{ g }}</option>{% endfor %}</select>
+    <label class="check-inline"><input type="checkbox" name="sla" value="overdue" {{ 'checked' if sla }}> Past resolution SLA</label>
+    {% if assignee %}<input type="hidden" name="assignee" value="{{ assignee }}">{% endif %}
+    <button class="btn btn-sm">Apply</button><a class="btn btn-sm" href="{{ list_url }}">Clear</a>
+  </form>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr>
+      {{ th('number', 'Number') }}{{ th('title', 'Short description') }}{{ th('requester', 'Requested by', 'hide-lg') }}
+      {{ th('category', 'Category', 'hide-md') }}{{ th('priority', 'Priority') }}{{ th('state', 'State') }}
+      {{ th('group', 'Assignment group', 'hide-sm') }}{{ th('assignee', 'Assigned to', 'hide-sm') }}{{ th('due', 'Resolve by', 'hide-md') }}{{ th('updated', 'Updated', 'hide-lg') }}
+    </tr></thead>
+    <tbody>
+    {% for t in tickets %}
+      <tr>
+        <td class="nowrap"><a class="rec-link" href="{{ ticket_url }}/{{ t.number }}">{{ t.number }}</a></td>
+        <td class="desc-cell">{{ t.title }}{% if t.type == 'request' %} <span class="pill pill-off">request</span>{% endif %}</td>
+        <td class="hide-lg">{{ t.requester.display_name }}</td>
+        <td class="hide-md">{{ t.category.name }}</td>
+        <td class="nowrap">{{ prio(t.priority) }}</td>
+        <td class="nowrap">{{ state(t.status) }}</td>
+        <td class="hide-sm">{{ t.assignment_group.name if t.assignment_group else '' }}</td>
+        <td class="hide-sm">{{ t.assignee.display_name if t.assignee else '' }}</td>
+        <td class="hide-md nowrap {{ 'sla-breached-text' if t.resolution_due_at and t.status in ('new','assigned','in_progress','on_hold','reopened') and t.resolution_due_at < now_utc else 'muted' }}">{{ t.resolution_due_at|localtime('%d %b %H:%M') }}</td>
+        <td class="hide-lg nowrap muted">{{ t.updated_at|localtime('%Y-%m-%d %H:%M') }}</td>
+      </tr>
+    {% else %}<tr class="empty-row"><td colspan="10">No records to display</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="list-footer"><span class="small muted">{{ total }} record(s)</span>{{ pager(page, pages, total, first, last, base_qs) }}</div>
+</div>
+{% endblock %}

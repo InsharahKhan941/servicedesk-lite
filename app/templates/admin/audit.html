@@ -1,0 +1,36 @@
+{% extends "console.html" %}
+{% from "_macros.html" import outcome, pager, icon %}
+{% block title %}Audit Log{% endblock %}
+{% block content %}
+<div class="list-shell">
+  <div class="list-header">
+    <button class="hdr-btn" type="button" data-toggle-nav title="Toggle navigator">{{ icon('menu', 18) }}</button>
+    <h1 class="list-title">Audit Log</h1>
+    <span class="small muted">Append-only: records cannot be edited or deleted.</span>
+    <div class="list-header-right">{{ pager(page, pages, total, first, last, base_qs) }}</div>
+  </div>
+  <form class="filters-bar" method="get">
+    <select name="event" aria-label="Event"><option value="">Any event</option>
+      {% for e in events %}<option value="{{ e }}" {{ 'selected' if f.event == e }}>{{ e }}</option>{% endfor %}</select>
+    <select name="outcome" aria-label="Outcome"><option value="">Any outcome</option>
+      {% for o in ['success', 'failure', 'denied'] %}<option {{ 'selected' if f.outcome == o }}>{{ o }}</option>{% endfor %}</select>
+    <input name="who" value="{{ f.who or '' }}" placeholder="User name contains" aria-label="User">
+    <input type="date" name="date_from" value="{{ f.date_from or '' }}" aria-label="From"> to
+    <input type="date" name="date_to" value="{{ f.date_to or '' }}" aria-label="To">
+    <button class="btn btn-sm">Search</button><a class="btn btn-sm" href="/admin/audit">Clear</a>
+  </form>
+  <div class="table-scroll">
+  <table class="list-table records">
+    <thead><tr><th>When ({{ display_tz }})</th><th>Event</th><th>Outcome</th><th>User</th><th class="hide-sm">Target</th><th>Detail</th><th class="hide-md">Source IP</th><th class="hide-md">Request ID</th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr><td class="nowrap muted">{{ e.occurred_at|localtime }}</td><td class="mono">{{ e.event_type }}</td><td>{{ outcome(e.outcome) }}</td>
+        <td>{{ e.actor_username or '—' }}</td><td class="hide-sm small">{{ e.target_type or '' }}</td>
+        <td class="small">{% if e.detail %}{% for k, v in e.detail.items() %}<span class="me-2"><span class="muted">{{ k }}:</span> {{ v|join(', ') if v is iterable and v is not string else v }}</span>{% endfor %}{% endif %}</td>
+        <td class="hide-md mono small">{{ e.source_ip or '' }}</td><td class="hide-md mono small">{{ (e.request_id or '')[:12] }}</td></tr>
+    {% else %}<tr class="empty-row"><td colspan="8">No matching events.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
